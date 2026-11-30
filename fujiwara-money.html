@@ -89,7 +89,7 @@ button:disabled{cursor:default;opacity:.55} #receiptStatus:empty,#loginStatus:em
 <section id="staff" class="card" hidden>
 <h2>レシートを申請する</h2>
 <form id="application">
-<label>レシート写真（必須）<input name="photo" type="file" accept="image/*" capture="environment" required></label>
+<label for="staffReceiptPhoto">レシート写真（必須）</label><input id="staffReceiptPhoto" name="photo" type="file" accept="image/*" required>
 <div class="grid">
 <label>申請者<input name="staffName" maxlength="60" required></label>
 <label>購入日<input name="date" type="date" required></label>
