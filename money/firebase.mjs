@@ -5,6 +5,18 @@ import {ROOT} from './store.mjs';
 
 export {ref, get, onValue, update, runTransaction, serverTimestamp, signOut};
 
+export function loginEmail(loginId, projectId) {
+  const value = loginId.trim();
+  if (value.includes('@')) return value;
+
+  const staffId = value.toLowerCase();
+  if (!/^[a-z0-9][a-z0-9-]{0,31}$/.test(staffId)) {
+    throw Error('社員IDは半角の英数字とハイフンで入力してください。');
+  }
+  // Firebase Auth uses an email-shaped identifier for password accounts.
+  return `${staffId}@staff.${projectId}.invalid`;
+}
+
 export function validateConfig(config) {
   const project = config?.projectId;
   if (typeof project !== 'string' || !/^fujiwara-money(?:-[a-z0-9]+)*$/.test(project)
@@ -64,8 +76,12 @@ export function bindLogin({onAccount, tell}) {
     const button = event.submitter;
     button.disabled = true;
     const fields = event.target.elements;
-    try { await signInWithEmailAndPassword(auth, fields.email.value.trim(), fields.password.value); }
-    catch { tell('ログインできませんでした。メールアドレスとパスワードを確認してください。'); }
+    try {
+      const email = loginEmail(fields.loginId.value, auth.app.options.projectId);
+      await signInWithEmailAndPassword(auth, email, fields.password.value);
+    } catch {
+      tell('ログインできませんでした。社員IDまたはメールアドレスと、パスワードを確認してください。');
+    }
     finally { button.disabled = false; fields.password.value = ''; }
   };
   el('logout').onclick = async () => {
