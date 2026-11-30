@@ -70,7 +70,57 @@ function safe(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&
 function filtered(){const month=$('filterMonth').value,scope=$('filterScope').value,q=$('search').value.toLowerCase();return entries.filter(e=>(!month||e.date.startsWith(month))&&(!scope||e.scope===scope)&&(!q||[e.partner,e.event,e.number,e.details,e.category].join(' ').toLowerCase().includes(q))).sort((a,b)=>b.date.localeCompare(a.date)||b.createdAt.localeCompare(a.createdAt));}
 function render(){if(!opened)return;const all=entries,rows=filtered(),unresolved=all.filter(e=>e.status!=='照合済み').length,unpaid=all.filter(e=>['未払い・買掛','売掛・入金待ち'].includes(e.payment)).length;$('metrics').innerHTML=`<div class="metric">伝票件数<b>${all.length}件</b></div><div class="metric">未照合・照合待ち<b>${unresolved}件</b></div><div class="metric">未払・入金待ち<b>${unpaid}件</b></div>`;groupTotals(rows);const amount=rows.reduce((x,e)=>x+e.amount,0);$('summary').textContent=`表示 ${rows.length}件 ／ 伝票金額の合算 ${money(amount)}（請求・納品を含む参考値。売上・経費の確定値ではありません）`;$('rows').innerHTML=rows.map(e=>`<tr><td>${safe(e.date)}</td><td>${safe(scopeLabel(e.scope))}<div class="muted">${safe(e.event)}</div></td><td>${safe(nameDoc[e.docType]||e.docType)}<div><b>${safe(e.partner)}</b></div><div class="muted">${safe(e.category)} ／ ${safe(e.number)}</div></td><td class="num">${money(e.amount)}</td><td>${safe(e.payment)}<div class="tag">${safe(e.status)}</div><div class="muted">${safe(e.prior)}</div></td><td class="actions"><button class="secondary" data-action="edit" data-id="${safe(e.id)}">編集</button><button class="secondary" data-action="detail" data-id="${safe(e.id)}">詳細</button><button class="danger" data-action="delete" data-id="${safe(e.id)}">削除</button></td></tr>`).join('')||'<tr><td colspan="6">まだ該当する伝票はありません。</td></tr>';}
 function edit(e){receiptDraft=undefined;editRevision=records[e.id].revision;$('entryForm').setAttribute('data-dirty','');const map={entryDate:'date',docType:'docType',scope:'scope',event:'event',category:'category',partner:'partner',amount:'amount',payment:'payment',entryStatus:'status',prior:'prior',number:'number',details:'details',fileName:'fileName'};Object.keys(map).forEach(k=>{$(k).value=e[map[k]]??''});$('editId').value=e.id;photoData=e.photo||null;$('receiptFile').value='';$('saveBtn').textContent='✅ 変更を仮保存';$('entryForm').scrollIntoView({behavior:'smooth',block:'start'});msg('✏️ 編集中：'+e.partner+' / '+money(e.amount)+'。編集して保存すると同じIDが更新されます。')}
-function detail(e){const s=[`日付：${e.date}`,`種類：${nameDoc[e.docType]||e.docType}`,`所属：${scopeLabel(e.scope)}`,`イベント・案件：${e.event||'なし'}`,`開催期間：${[e.eventStart,e.eventEnd].filter(Boolean).join('〜')||'未入力'}`,`整理日：${e.reviewedOn||'未入力'}`,`取引先：${e.partner}`,`金額：${money(e.amount)}`,`支払：${e.payment}`,`照合：${e.status}`,`既存計上：${e.prior}`,`伝票番号：${e.number||'なし'}`,`内容：${e.details||'なし'}`,`原本ファイル名：${e.fileName||'なし'}`,`写真：${e.photo?'共有帳簿に縮小写真あり':'なし'}`,`ID：${e.id}`];alert(s.join('\n'));if(e.photo&&confirm('登録した縮小写真を別タブで表示しますか？')){const w=window.open('about:blank','_blank');if(w){const img=w.document.createElement('img');img.src=e.photo;img.style.maxWidth='100%';w.document.body.appendChild(img)}}}
+function detail(entry) {
+  const fields = [
+    ['日付', entry.date],
+    ['種類', nameDoc[entry.docType] || entry.docType],
+    ['所属', scopeLabel(entry.scope)],
+    ['イベント・案件', entry.event || 'なし'],
+    ['開催期間', [entry.eventStart, entry.eventEnd].filter(Boolean).join('〜') || '未入力'],
+    ['整理日', entry.reviewedOn || '未入力'],
+    ['取引先', entry.partner],
+    ['金額', money(entry.amount)],
+    ['支払', entry.payment],
+    ['照合', entry.status],
+    ['既存計上', entry.prior],
+    ['伝票番号', entry.number || 'なし'],
+    ['内容', entry.details || 'なし'],
+    ['原本ファイル名', entry.fileName || 'なし'],
+    ['ID', entry.id],
+  ];
+  const opener = document.activeElement;
+  const dialog = document.createElement('dialog');
+  dialog.setAttribute('aria-labelledby', 'voucherDetailTitle');
+  dialog.style.cssText = 'width:min(720px,calc(100% - 32px));max-height:85vh;overflow:auto;border:1px solid #e9cdca;border-radius:16px;padding:20px;color:#43252b;background:#fffaf7';
+  const heading = document.createElement('h2');
+  heading.id = 'voucherDetailTitle';
+  heading.textContent = '伝票の詳細';
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.textContent = '閉じる';
+  close.onclick = () => dialog.close();
+  const details = document.createElement('div');
+  details.style.cssText = 'white-space:pre-wrap;overflow-wrap:anywhere;margin:12px 0 20px';
+  details.textContent = fields.map(([label, value]) => label + '：' + value).join('\n');
+  const photoHeading = document.createElement('h3');
+  photoHeading.textContent = 'レシート・書類写真';
+  const photo = document.createElement(entry.photo ? 'img' : 'p');
+  if (entry.photo) {
+    photo.src = entry.photo;
+    photo.alt = '伝票に添付された写真';
+    photo.style.cssText = 'display:block;max-width:100%;height:auto;margin:8px auto';
+    photo.onerror = () => photo.replaceWith(document.createTextNode('写真を表示できませんでした。'));
+  } else {
+    photo.textContent = '写真は登録されていません。';
+  }
+  dialog.append(heading, close, details, photoHeading, photo);
+  dialog.addEventListener('close', () => {
+    dialog.remove();
+    opener?.focus();
+  }, {once:true});
+  document.body.append(dialog);
+  dialog.showModal();
+}
 function dl(filename,content,mime){const url=URL.createObjectURL(new Blob([content],{type:mime}));const a=document.createElement('a');a.href=url;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000)}
 async function readFile(file){if(!file)throw Error('ファイルを選択してください');if(file.size>16*1024*1024)throw Error('バックアップが16MBを超えています');return JSON.parse(await file.text());}
 function csvCell(x){return '"'+String(x??'').replace(/^([=+@\-\t\r\n])/,"'$1").replace(/"/g,'""')+'"'}
