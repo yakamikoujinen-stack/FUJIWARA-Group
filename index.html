@@ -4023,6 +4023,8 @@ function getCompanySalesSummaryFromEdit(){
 }
 var purchaseMiniCompany='fujiwara';
 function getCurrentPurchaseDetails(company){
+  var purchaseInput=document.getElementById(company==='fujiwara'?'fuji-exp-shiire':'ama-exp-shiire');
+  if(purchaseInput?.dataset.purchaseDetails) return JSON.parse(purchaseInput.dataset.purchaseDetails);
   var ev=currentSalesEditEvent(), ds=(document.getElementById('simple-sales-date')||{}).value||'';
   var simple=ev?getDaySimpleSales(ev,ds):{};
   var split=getDayAccountingSplit(simple||{});
@@ -4563,6 +4565,71 @@ function openSalesEdit(id, selectedDate){
     toast('⚠️ 編集画面を開けません：'+(err&&err.message?err.message:'不明なエラー'));
   }
 }
+
+async function importMoneyEventExpenses(input){
+  var file=input.files[0];
+  if(!file) return;
+  var id=document.getElementById('se-ev-id').value;
+  var ev=state.events.find(function(x){return String(x.id)===String(id);});
+  var dayField=document.getElementById('simple-sales-date');
+  var day=dayField.value;
+  try{
+    if(!ev||!canEditSalesExpense()||!canEditSalesRecord(ev)||!dateListForEvent(ev).includes(day))
+      throw Error('編集できる開催日を選んでください。');
+    if(file.size>200000) throw Error('取込ファイルのサイズを確認してください。');
+    var pack=JSON.parse(await file.text());
+    if(!input.isConnected||dayField.value!==day) return;
+    if(pack?.format!=='FUJIWARA_EVENT_EXPENSES_V1'||String(pack.eventId)!==String(ev.id)||pack.day!==day)
+      throw Error('開いているイベント・開催日とファイルの指定が一致しません。');
+    if(!Array.isArray(pack.rows)||!pack.rows.length||pack.rows.length>500) throw Error('明細の形式を確認してください。');
+    var already=new Set();
+    state.events.forEach(function(event){
+      Object.values(event.sales?.days||{}).forEach(function(record){
+        (record.simple?.moneyVoucherImports||[]).forEach(function(row){already.add(row.id);});
+      });
+    });
+    var pending=JSON.parse(input.dataset.pending||'[]');
+    pending.forEach(function(row){already.add(row.id);});
+    var fields={basho:'場所代',shiire:'仕入れ',kotsu:'交通費',other:'その他経費'};
+    var rows=pack.rows.filter(function(row){
+      if(!row||typeof row.id!=='string'||!row.id||row.id.length>128||
+        typeof row.partner!=='string'||!row.partner.trim()||row.partner.length>120||
+        !Number.isSafeInteger(row.amount)||row.amount<1||row.amount>999999999||
+        !Object.hasOwn(fields,row.category)) throw Error('取込ファイルに入力できない明細があります。');
+      if(already.has(row.id)) return false;
+      already.add(row.id);
+      return true;
+    }).map(function(row){return {id:row.id,partner:row.partner,amount:row.amount,category:row.category};});
+    if(!rows.length) throw Error('このファイルの伝票はすべて取り込み済みです。');
+    var details=getCurrentPurchaseDetails('fujiwara').slice();
+    var purchase=document.getElementById('fuji-exp-shiire');
+    var purchaseCarry=(Number(purchase.value)||0)-details.reduce(function(sum,row){return sum+(Number(row.amount)||0);},0);
+    if(rows.some(function(row){return row.category==='shiire'&&details.some(function(detail){
+      return detail.vendor.trim()===row.partner.trim()&&Number(detail.amount)===row.amount;
+    });})) throw Error('同じ購入先・金額の仕入れ明細があります。確認して、未計上の伝票だけを書き出してください。');
+    var summary=rows.map(function(row){return fields[row.category]+'　'+row.partner+'　¥'+row.amount.toLocaleString('ja-JP');}).join('\n');
+    if(!confirm(day+' '+ev.name+' に次の経費を追加します。\n\n'+summary+'\n\n確認後、編集画面の保存を押してください。')) return;
+    var purchases=rows.filter(function(row){return row.category==='shiire';});
+    if(purchases.length){
+      if(purchaseCarry>0) details.push({vendor:'既存の仕入れ額（明細なし）',amount:purchaseCarry});
+      purchases.forEach(function(row){details.push({vendor:row.partner,amount:row.amount});});
+      purchase.dataset.purchaseDetails=JSON.stringify(details);
+    }
+    rows.forEach(function(row){
+      var field=document.getElementById('fuji-exp-'+row.category);
+      field.value=(Number(field.value)||0)+row.amount;
+    });
+    input.dataset.pending=JSON.stringify(pending.concat(rows));
+    document.getElementById('money-expense-import-note').textContent='追加した明細 '+(pending.length+rows.length)+'件。保存すると反映されます。';
+    updateSimpleSalesEditTotals();
+    updateCompanyAccountingSummary();
+  }catch(error){
+    toast('⚠️ '+error.message);
+  }finally{
+    input.value='';
+  }
+}
+
 function _openSalesEditCore(id, selectedDate) {
   if(!canEditSalesExpense()){ toast('⛔ 売上表は編集許可された人だけ保存できます'); return; }
   var ev=null;
@@ -4599,6 +4666,8 @@ function _openSalesEditCore(id, selectedDate) {
         +'<div class="accounting-company-grid">'
           +'<div class="accounting-company-box fuji">'
             +'<div class="accounting-company-title">🟡 FUJIWARAグループ｜経費</div>'
+            +'<label class="btn btn-outline btn-sm">お金管理の経費を取り込む<input id="money-expense-import" type="file" accept=".json,application/json" hidden onchange="importMoneyEventExpenses(this)"></label>'
+            +'<div id="money-expense-import-note" role="status">'+(simple.moneyVoucherImports||[]).map(function(row){return escHtml(row.partner)+' ¥'+Number(row.amount).toLocaleString('ja-JP');}).join(' ／ ')+'</div>'
             +'<div class="fg2"><div class="fg"><label>場所代</label><input type="number" id="fuji-exp-basho" min="0" oninput="updateSimpleSalesEditTotals();updateCompanyAccountingSummary()" value="'+val(f.basho)+'"></div><div class="fg"><label>仕入れ（タップで明細）</label><input class="purchase-mini-input" type="number" id="fuji-exp-shiire" min="0" readonly onclick="openPurchaseMini(&quot;fujiwara&quot;)" value="'+val(f.shiire)+'"></div></div>'
             +'<div class="fg2"><div class="fg"><label>交通費</label><input type="number" id="fuji-exp-kotsu" min="0" oninput="updateSimpleSalesEditTotals();updateCompanyAccountingSummary()" value="'+val(f.kotsu)+'"></div><div class="fg"><label>その他経費</label><input type="number" id="fuji-exp-other" min="0" oninput="updateSimpleSalesEditTotals();updateCompanyAccountingSummary()" value="'+val(f.other)+'"></div></div>'
             +'<div class="accounting-company-line"><span>経費</span><b id="fuji-expense-subtotal">¥0</b></div>'
@@ -4662,6 +4731,19 @@ async function saveSalesEdit() {
     kotsu:accountingSplit.companyExpenses.fujiwara.kotsu+accountingSplit.companyExpenses.amagasaki.kotsu,
     other:accountingSplit.companyExpenses.fujiwara.other+accountingSplit.companyExpenses.amagasaki.other,
     labor:{total:laborTotal}},money:{deposit:parseInt((document.getElementById('simple-money-deposit')||{}).value)||0,unpaid:parseInt((document.getElementById('simple-money-unpaid')||{}).value)||0,note:(document.getElementById('simple-money-note')||{}).value||''},settlement:{cashSales:parseInt((document.getElementById('simple-cash-sales')||{}).value)||0,receivableSales:parseInt((document.getElementById('simple-receivable-sales')||{}).value)||0,staffPayments:payments},accountingSplit:accountingSplit,memo:(document.getElementById('simple-sales-memo')||{}).value||'',safeTransfer:(previous.safeTransfer||null),updatedBy:userName||'未入力',updatedAt:new Date().toLocaleString('ja-JP')};
+  var moneyImportInput=document.getElementById('money-expense-import');
+  var moneyImports=JSON.parse(moneyImportInput?.dataset.pending||'[]');
+  if(moneyImports.length){
+    var importIds=new Set(moneyImports.map(function(row){return row.id;}));
+    var duplicateImport=state.events.some(function(event){
+      return Object.values(event.sales?.days||{}).some(function(record){
+        return (record.simple?.moneyVoucherImports||[]).some(function(row){return importIds.has(row.id);});
+      });
+    });
+    if(duplicateImport){toast('⚠️ 取り込み済みの伝票があります。編集画面を開き直してください。'); return;}
+  }
+  if(moneyImports.length||previous.moneyVoucherImports)
+    simple.moneyVoucherImports=(previous.moneyVoucherImports||[]).concat(moneyImports);
   ev.sales=ev.sales||{}; ev.sales.days=ev.sales.days||{}; ev.sales.days[ds]={simple:simple};
   aggregateDailySimpleSales(ev); syncSimpleMoneyToKing(ev);
 
