@@ -24,10 +24,13 @@ dialog{border:1px solid var(--line);border-radius:16px;width:min(720px,94vw);max
 dialog::backdrop{background:#17203380}
 dialog form{text-align:right}dl{display:grid;grid-template-columns:max-content 1fr;gap:6px 12px}
 dd{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+dialog form{position:sticky;top:0;background:#fff;display:flex;justify-content:flex-end;gap:8px;padding:4px 0}
+dialog tbody select{font:inherit;min-height:40px;width:100%}
+dialog button:disabled{opacity:.5}
 </style></head><body><main class="wrap">
 <section class="head"><div><h1>📄 見積・請求管理</h1><div class="sub">見積書と請求書をここにまとめて管理</div></div><button class="back" onclick="location.href='king-money-center.html'">← お金・労務へ</button></section>
 <section class="grid">
-<a class="card estimate" href="fujiwara-estimate.html?new=1"><div class="icon">📝</div><h2>見積書</h2><p>品名・単位・数量・単価・金額・備考を入力し、印刷/PDF・保存・共有します。</p><div class="open">新しい見積書を作る ›</div></a>
+<a class="card estimate" href="fujiwara-estimate.html?new=1&v=20261203-order"><div class="icon">📝</div><h2>見積書</h2><p>品名・単位・数量・単価・金額・備考を入力し、印刷/PDF・保存・共有します。</p><div class="open">新しい見積書を作る ›</div></a>
 <a class="card invoice" href="fujiwara-invoice.html?new=1"><div class="icon">🧾</div><h2>請求書</h2><p>既存のFUJIWARA請求書を正規版として使用。明細・消費税・合計・印刷/PDF・Firebase保存に対応。</p><div class="open">新しい請求書を作る ›</div></a>
 </section>
 
@@ -42,12 +45,16 @@ dd{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
   </div>
 </section>
 <dialog id="estimate-detail" aria-labelledby="detail-title">
-  <form method="dialog"><button>閉じる</button></form>
+  <form method="dialog">
+    <button type="button" id="save-estimate-order" disabled>順番を保存</button>
+    <button>閉じる</button>
+  </form>
+  <p id="estimate-order-status" role="status"></p>
   <h2 id="detail-title">見積書の詳細</h2>
   <dl id="estimate-fields"></dl>
   <div class="table-scroll">
     <table>
-      <thead><tr><th scope="col">品名・内容</th><th scope="col">単位</th><th scope="col">数量</th><th scope="col">単価</th><th scope="col">備考</th></tr></thead>
+      <thead><tr><th scope="col">行の順番</th><th scope="col">品名・内容</th><th scope="col">単位</th><th scope="col">数量</th><th scope="col">単価</th><th scope="col">備考</th></tr></thead>
       <tbody id="estimate-items"></tbody>
     </table>
   </div>
@@ -70,11 +77,79 @@ function appendText(parent, tag, value) {
   return element;
 }
 
+
+function rowPosition(index, count) {
+  const select = document.createElement('select');
+  select.setAttribute('aria-label', (index + 1) + '行目の移動先');
+  for (let position = 0; position < count; position++) {
+    select.add(new Option(String(position + 1), String(position)));
+  }
+  select.value = String(index);
+  return select;
+}
+
+const orderSave = document.getElementById('save-estimate-order');
+const orderStatus = document.getElementById('estimate-order-status');
+const archiveKey = 'fujiwara_estimate_archive_v1';
+let savingOrder = false;
+estimateDetail.addEventListener('cancel', event => {
+  if (savingOrder) event.preventDefault();
+});
+estimateDetail.querySelector('form').addEventListener('submit', event => {
+  if (savingOrder) event.preventDefault();
+});
+
+function estimateRows(rows) {
+  return Object.values(rows || {}).filter(row => row && typeof row === 'object');
+}
+
+function rowValues(rows) {
+  return JSON.stringify(estimateRows(rows).map(row =>
+    ['name', 'unit', 'qty', 'price', 'note'].map(key => String(row[key] ?? ''))
+  ));
+}
+
+async function saveEstimateOrder(estimate, rows) {
+  const original = rowValues(estimate.rows);
+  const archive = JSON.parse(localStorage.getItem(archiveKey) || '[]');
+  const local = Array.isArray(archive) ? archive.find(item => item?.id === estimate.id) : null;
+  const reference = firebase.database().ref('fujiwara/documents/estimates').child(estimate.id);
+  const snapshot = await reference.get();
+  if (snapshot.exists()) {
+    const result = await reference.child('rows').transaction(current => {
+      if (current === null) return null;
+      if (rowValues(current) === original) return rows;
+    });
+    if (!result.committed || !result.snapshot.exists()) {
+      throw new Error('別の画面で明細が変更されました。一覧を開き直してください。');
+    }
+    if (local) {
+      local.rows = rows;
+      try {
+        localStorage.setItem(archiveKey, JSON.stringify(archive));
+      } catch (error) {
+        console.warn('端末の控えを更新できませんでした。', error);
+      }
+    }
+    return '明細の順番を保存しました。';
+  }
+  if (!local || rowValues(local.rows) !== original) {
+    throw new Error('保存済みの明細を確認できませんでした。一覧を開き直してください。');
+  }
+  local.rows = rows;
+  localStorage.setItem(archiveKey, JSON.stringify(archive));
+  return 'この端末の控えに順番を保存しました。';
+}
+
 function showEstimate(estimate) {
+  if (savingOrder) return;
+  const rows = estimateRows(estimate.rows);
+  orderSave.disabled = true;
+  orderStatus.textContent = '行の番号を選ぶと、その位置に移動します。';
+
   const fields = document.getElementById('estimate-fields');
   const items = document.getElementById('estimate-items');
   fields.replaceChildren();
-  items.replaceChildren();
   const labels = {
     estimateNo: '見積番号', estimateDate: '見積日', recipient: '宛先',
     subject: '件名', project: '案件名', dueDate: '有効期限', contact: '宛先担当',
@@ -86,13 +161,46 @@ function showEstimate(estimate) {
     appendText(fields, 'dt', label);
     appendText(fields, 'dd', estimate[key]);
   }
-  for (const item of Object.values(estimate.rows || {})) {
-    if (!item || typeof item !== 'object') continue;
-    const row = items.insertRow();
-    for (const key of ['name', 'unit', 'qty', 'price', 'note']) {
-      appendText(row, 'td', item[key]);
-    }
+
+  function renderRows() {
+    items.replaceChildren();
+    rows.forEach((item, index) => {
+      const row = items.insertRow();
+      const position = rowPosition(index, rows.length);
+      position.disabled = rows.length < 2;
+      row.insertCell().append(position);
+      position.addEventListener('change', () => {
+        const destination = Number(position.value);
+        rows.splice(destination, 0, ...rows.splice(index, 1));
+        orderSave.disabled = rowValues(rows) === rowValues(estimate.rows);
+        orderStatus.textContent = '順番を保存すると、次に開いたときもこの並びで表示されます。';
+        renderRows();
+        items.rows[destination].querySelector('select').focus();
+      });
+      for (const key of ['name', 'unit', 'qty', 'price', 'note']) {
+        appendText(row, 'td', item[key]);
+      }
+    });
   }
+
+  orderSave.onclick = async () => {
+    savingOrder = true;
+    orderSave.disabled = true;
+    const selectors = items.querySelectorAll('select');
+    selectors.forEach(select => { select.disabled = true; });
+    orderStatus.textContent = '保存しています…';
+    try {
+      orderStatus.textContent = await saveEstimateOrder(estimate, rows);
+      estimate.rows = [...rows];
+    } catch (error) {
+      orderStatus.textContent = '順番を保存できませんでした。' + (error.message || '');
+      orderSave.disabled = false;
+    } finally {
+      savingOrder = false;
+      selectors.forEach(select => { select.disabled = false; });
+    }
+  };
+  renderRows();
   estimateDetail.showModal();
 }
 
@@ -131,7 +239,7 @@ function renderEstimates(local, shared, state) {
 async function loadEstimates() {
   let local = [];
   try {
-    const archive = JSON.parse(localStorage.getItem('fujiwara_estimate_archive_v1') || '[]');
+    const archive = JSON.parse(localStorage.getItem(archiveKey) || '[]');
     if (Array.isArray(archive)) local = archive;
   } catch (error) {
     console.warn('端末の見積書を読み込めませんでした。', error);

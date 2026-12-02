@@ -1,6 +1,9 @@
 <!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>FUJIWARA 見積書｜KING</title>
 <style>
 :root{--b:#1f6feb;--bg:#f5f7fa;--line:#cfd6df;--t:#172033;--s:#667085}*{box-sizing:border-box}body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Yu Gothic",Meiryo,sans-serif;background:var(--bg);color:var(--t)}.wrap{max-width:1200px;margin:auto;padding:16px 14px 90px}.toolbar{position:sticky;top:0;background:rgba(245,247,250,.96);padding:10px 0;z-index:10}.actions{display:flex;gap:8px;flex-wrap:wrap}button{border:0;border-radius:10px;padding:10px 14px;font-weight:900;background:#e4eaf1}.primary{background:var(--b);color:#fff}.sheet{background:#fff;border:1px solid #e3e7ec;border-radius:14px;padding:28px}.title{text-align:center;font-size:30px;font-weight:950;margin-bottom:20px}.topgrid,.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}.box{border:1px solid var(--line);border-radius:10px;padding:14px}label{display:block;font-size:12px;color:var(--s);font-weight:800;margin-bottom:4px}input,textarea{width:100%;border:1px solid #d4dae2;border-radius:8px;padding:9px;font:inherit}textarea{min-height:56px}.recipient input{font-size:22px;font-weight:950;border:0;border-bottom:2px solid #222;border-radius:0}.totalbox{margin:18px 0;border:2px solid #1f2937;border-radius:10px;padding:14px;display:flex;justify-content:space-between}.amount{font-size:30px;font-weight:950}table{width:100%;border-collapse:collapse}th,td{border:1px solid #bfc6cf;padding:6px}th{background:#edf1f5}td input,td textarea{border:0;border-radius:0;padding:6px}.num{text-align:right}.negative{color:#d32f2f!important;font-weight:900}.memo,.company{margin-top:18px}.company{border-top:2px solid #1f2937;padding-top:14px}@media(max-width:700px){.topgrid,.grid2{grid-template-columns:1fr}.tablewrap{overflow:auto}table{min-width:900px}}@media print{.toolbar{display:none}.wrap{padding:0}.sheet{border:0;padding:0}input,textarea{border:0!important;padding:0!important}@page{size:A4;margin:12mm}}
+.row-position{display:block;margin:0 0 3px;font-size:12px;color:var(--s)}
+.row-position select{font:inherit;min-height:36px}
+@media print{.row-position{display:none}}
 </style><script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-database-compat.js"></script>
 </head><body><div class="wrap"><div class="toolbar"><div class="actions"><button class="primary" onclick="addRow()">＋ 明細追加</button><button onclick="save()">💾 保存</button><button class="primary" onclick="archiveEstimate()">📚 この見積書を保存</button><button onclick="window.print()">🖨 印刷/PDF</button></div></div>
@@ -14,7 +17,7 @@ if(!firebase.apps.length) firebase.initializeApp(firebaseConfig);
 const sharedDb=firebase.database();
 const DOC_BASE='fujiwara/documents';
 
-const KEY='fujiwara_estimate_current_v1';function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}function parseNum(v){return Number(String(v??'').replace(/,/g,''))||0}function yen(n){return '¥'+Math.round(Number(n)||0).toLocaleString('ja-JP')}function rowHtml(r={}){return `<tr><td><textarea data-r="name">${esc(r.name||'')}</textarea></td><td><input data-r="unit" value="${esc(r.unit||'')}"></td><td><input data-r="qty" class="num" value="${esc(r.qty||'')}"></td><td><input data-r="price" class="num" value="${esc(r.price||'')}"></td><td class="num line"></td><td><textarea data-r="note">${esc(r.note||'')}</textarea></td></tr>`}function addRow(r){tbody.insertAdjacentHTML('beforeend',rowHtml(r));calc()}function collect(){return [...tbody.querySelectorAll('tr')].map(tr=>({name:tr.querySelector('[data-r=name]').value,unit:tr.querySelector('[data-r=unit]').value,qty:tr.querySelector('[data-r=qty]').value,price:tr.querySelector('[data-r=price]').value,note:tr.querySelector('[data-r=note]').value}))}function calc(){let s=0;[...tbody.querySelectorAll('tr')].forEach(tr=>{const q=tr.querySelector('[data-r=qty]').value,p=tr.querySelector('[data-r=price]').value,c=tr.querySelector('.line');if(!q||!p){c.textContent='';return}const v=parseNum(q)*parseNum(p);c.textContent=yen(v);c.classList.toggle('negative',v<0);s+=v});const t=Math.round(s*(parseFloat(taxRate.value)||0)/100),g=s+t;subtotal.textContent=yen(s);tax.textContent=yen(t);total.textContent=yen(g);grandTotal.textContent=yen(g)}function fields(){return['recipient','subject','project','estimateNo','estimateDate','dueDate','contact','taxRate','memo','companyName','companyContact','address','phone']}function save(){const d={rows:collect()};fields().forEach(id=>d[id]=document.getElementById(id).value);localStorage.setItem(KEY,JSON.stringify(d))}async function archiveEstimate(){
+const KEY='fujiwara_estimate_current_v1';function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}function parseNum(v){return Number(String(v??'').replace(/,/g,''))||0}function yen(n){return '¥'+Math.round(Number(n)||0).toLocaleString('ja-JP')}function rowHtml(r={}){return `<tr><td><label class="row-position">行 <span data-position></span></label><textarea data-r="name">${esc(r.name||'')}</textarea></td><td><input data-r="unit" value="${esc(r.unit||'')}"></td><td><input data-r="qty" class="num" value="${esc(r.qty||'')}"></td><td><input data-r="price" class="num" value="${esc(r.price||'')}"></td><td class="num line"></td><td><textarea data-r="note">${esc(r.note||'')}</textarea></td></tr>`}function addRow(r){tbody.insertAdjacentHTML('beforeend',rowHtml(r));renderPositions();calc()}function collect(){return [...tbody.querySelectorAll('tr')].map(tr=>({name:tr.querySelector('[data-r=name]').value,unit:tr.querySelector('[data-r=unit]').value,qty:tr.querySelector('[data-r=qty]').value,price:tr.querySelector('[data-r=price]').value,note:tr.querySelector('[data-r=note]').value}))}function calc(){let s=0;[...tbody.querySelectorAll('tr')].forEach(tr=>{const q=tr.querySelector('[data-r=qty]').value,p=tr.querySelector('[data-r=price]').value,c=tr.querySelector('.line');if(!q||!p){c.textContent='';return}const v=parseNum(q)*parseNum(p);c.textContent=yen(v);c.classList.toggle('negative',v<0);s+=v});const t=Math.round(s*(parseFloat(taxRate.value)||0)/100),g=s+t;subtotal.textContent=yen(s);tax.textContent=yen(t);total.textContent=yen(g);grandTotal.textContent=yen(g)}function fields(){return['recipient','subject','project','estimateNo','estimateDate','dueDate','contact','taxRate','memo','companyName','companyContact','address','phone']}function save(){const d={rows:collect()};fields().forEach(id=>d[id]=document.getElementById(id).value);localStorage.setItem(KEY,JSON.stringify(d))}async function archiveEstimate(){
   save();
   let a=[];
   try{a=JSON.parse(localStorage.getItem('fujiwara_estimate_archive_v1')||'[]')}catch(e){a=[]}
@@ -39,6 +42,34 @@ const KEY='fujiwara_estimate_current_v1';function esc(v){return String(v??'').re
   }catch(e){
     alert('端末には保存しましたが、共有に失敗しました：'+e.message);
   }
+}
+
+function rowPosition(index, count) {
+  const select = document.createElement('select');
+  select.setAttribute('aria-label', (index + 1) + '行目の移動先');
+  for (let position = 0; position < count; position++) {
+    select.add(new Option(String(position + 1), String(position)));
+  }
+  select.value = String(index);
+  return select;
+}
+
+function renderPositions() {
+  const rows = Array.from(tbody.rows);
+  rows.forEach((row, index) => {
+    const select = rowPosition(index, rows.length);
+    select.disabled = rows.length < 2;
+    row.querySelector('[data-position]').replaceChildren(select);
+    select.addEventListener('change', () => {
+      const destination = Number(select.value);
+      if (destination === index) return;
+      const target = rows[destination];
+      tbody.insertBefore(row, destination < index ? target : target.nextElementSibling);
+      renderPositions();
+      row.querySelector('select').focus();
+      save();
+    });
+  });
 }
 function nextEstimateNo(){
   let a=[];
