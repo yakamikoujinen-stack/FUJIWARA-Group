@@ -33,24 +33,6 @@ dialog button:disabled{opacity:.5}
 .estimate-issuer input{width:100%;padding:8px;border:1px solid var(--line);border-radius:6px;font:inherit}
 dialog form{top:-16px;flex-wrap:wrap}
 @media(max-width:550px){.estimate-issuer{grid-template-columns:1fr}}
-#submission-sheet{display:none}
-@page{size:A4 portrait;margin:12mm}
-@media print{
-  body.printing-estimate{background:#fff;color:#20252b}
-  body.printing-estimate .wrap{display:none!important}
-  body.printing-estimate #submission-sheet{display:block;font-size:10pt}
-  #submission-sheet h1{text-align:center;letter-spacing:.2em;font-size:22pt;margin:0 0 7mm}
-  .submission-heading{display:grid;grid-template-columns:1.2fr 1fr;gap:6mm;break-inside:avoid}
-  .submission-heading p,.submission-memo p{margin:0 0 2mm;white-space:pre-wrap;overflow-wrap:anywhere}
-  .submission-recipient{font-size:14pt;font-weight:bold;border-bottom:1px solid;padding-bottom:2mm}
-  .submission-total{border:1px solid;padding:3mm 4mm;margin:5mm 0;font-size:13pt;font-weight:bold;break-inside:avoid}
-  #submission-sheet table{font-size:9pt}
-  #submission-sheet th,#submission-sheet td{border:1px solid #9da6ae;padding:1.5mm 2mm;white-space:pre-wrap}
-  #submission-sheet thead{display:table-header-group}
-  #submission-sheet tfoot{display:table-row-group}
-  #submission-sheet tr{break-inside:avoid}
-  .submission-memo{margin-top:4mm}
-}
 </style></head><body><main class="wrap">
 <section class="head"><div><h1>📄 見積・請求管理</h1><div class="sub">見積書と請求書をここにまとめて管理</div></div><button class="back" onclick="location.href='king-money-center.html'">← お金・労務へ</button></section>
 <section class="grid">
@@ -93,7 +75,6 @@ dialog form{top:-16px;flex-wrap:wrap}
 </dialog>
 
 </main>
-<section id="submission-sheet" aria-label="提出用見積書"></section>
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-database-compat.js"></script>
 <script>
@@ -104,7 +85,7 @@ const estimateStatus = document.getElementById('estimate-status');
 const estimateDetail = document.getElementById('estimate-detail');
 
 function appendText(parent, tag, value) {
-  const element = document.createElement(tag);
+  const element = parent.ownerDocument.createElement(tag);
   element.textContent = value ?? '';
   parent.append(element);
   return element;
@@ -180,8 +161,50 @@ async function saveEstimateChanges(estimate, changes) {
 }
 
 function printEstimate(estimate, rows) {
-  const sheet = document.getElementById('submission-sheet');
-  sheet.replaceChildren();
+  const preview = window.open('', '_blank');
+  if (!preview) {
+    orderStatus.textContent = '別タブを開けませんでした。Safariでこのサイトのポップアップを許可して、もう一度お試しください。';
+    return;
+  }
+  preview.opener = null;
+  const previewDocument = preview.document;
+  previewDocument.open();
+  previewDocument.write(`<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>御見積書</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;background:#fff;color:#20252b;font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Yu Gothic",sans-serif}
+  #submission-sheet{font-size:10pt;color:#20252b}
+  #submission-sheet table{width:100%;border-collapse:collapse;overflow-wrap:anywhere}
+  #submission-sheet h1{text-align:center;letter-spacing:.2em;font-size:22pt;margin:0 0 7mm}
+  .submission-heading{display:grid;grid-template-columns:1.2fr 1fr;gap:6mm;break-inside:avoid}
+  .submission-heading p,.submission-memo p{margin:0 0 2mm;white-space:pre-wrap;overflow-wrap:anywhere}
+  .submission-recipient{font-size:14pt;font-weight:bold;border-bottom:1px solid;padding-bottom:2mm}
+  .submission-total{border:1px solid;padding:3mm 4mm;margin:5mm 0;font-size:13pt;font-weight:bold;break-inside:avoid}
+  #submission-sheet table{font-size:9pt}
+  #submission-sheet th,#submission-sheet td{border:1px solid #9da6ae;padding:1.5mm 2mm;white-space:pre-wrap}
+  #submission-sheet thead{display:table-header-group}
+  #submission-sheet tfoot{display:table-row-group}
+  #submission-sheet tr{break-inside:avoid}
+  .submission-memo{margin-top:4mm}
+  .print-toolbar{display:flex;justify-content:flex-end;padding:12px}
+  .print-toolbar button{font:inherit;color:#fff;background:#3f7650;border:0;border-radius:8px;padding:10px 16px}
+  @media screen{
+    #submission-sheet{max-width:210mm;margin:auto;padding:12px}
+  }
+  @page{size:A4 portrait;margin:12mm}
+  @media print{
+    .print-toolbar{display:none}
+  }
+</style></head><body>
+  <div class="print-toolbar"><button type="button" id="print">印刷／PDF保存</button></div>
+  <main id="submission-sheet" aria-label="提出用見積書"></main>
+</body></html>`);
+  previewDocument.close();
+  previewDocument.getElementById('print').addEventListener('click', () => preview.print());
+  const sheet = previewDocument.getElementById('submission-sheet');
   const yen = value => '¥' + Math.round(value).toLocaleString('ja-JP');
   const number = value => Number(String(value ?? '').replace(/,/g, '')) || 0;
   appendText(sheet, 'h1', '御見積書');
@@ -234,12 +257,7 @@ function printEstimate(estimate, rows) {
     appendText(memo, 'strong', '備考');
     appendText(memo, 'p', estimate.memo);
   }
-  document.body.classList.add('printing-estimate');
-  window.print();
 }
-window.addEventListener('afterprint', () => {
-  document.body.classList.remove('printing-estimate');
-});
 
 function showEstimate(estimate) {
   if (savingOrder) return;
