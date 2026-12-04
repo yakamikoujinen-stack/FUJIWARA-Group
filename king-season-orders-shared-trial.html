@@ -18,7 +18,7 @@
 .edit-field input,.edit-field textarea{display:block;width:100%;margin-top:4px}
 .neta-venue,.neta-menu,.manual-orders{margin:9px 0;border:1px solid #dce4ee;border-radius:9px;padding:10px}
 .neta-venue>summary,.neta-menu>summary,.manual-orders>summary{cursor:pointer;font-weight:700;padding:7px}
-.neta-menu>summary{color:#23577f}.neta-menu h4{margin:14px 0 4px}.neta-menu table{min-width:550px}
+.neta-menu>summary{color:#23577f}.neta-menu h4{margin:14px 0 4px}.neta-menu table{min-width:760px;table-layout:fixed}.neta-menu th,.neta-menu td{font-size:13px;overflow-wrap:anywhere;white-space:normal}.neta-menu td:first-child{white-space:pre-line;width:18%}
 .event-select{display:block;max-width:100%;margin:5px 0 12px}
 @media print{button.calendar-day{display:flex}}
 </style>
@@ -31,7 +31,7 @@
 <button id="restore">バックアップを読み込む</button>
 <input id="file" type="file" accept=".json,application/json" hidden>
 <p class="muted">入力はこの端末のブラウザに自動保存します。別の端末で使うときや来季に備えるときは、バックアップを書き出してください。</p>
-<p id="status" role="status"></p><h3>👑 天下一統 共通マスター v1.3</h3><button id="sharedDirect">天下一統から直接読み込む</button> <button id="sharedImport">共通マスターを読み込む</button> <input id="sharedFile" type="file" accept=".json,application/json" hidden><p id="sharedStatus" role="status"></p><p class="muted">材料名・分類・単価を参照します。予定・発注実績は変更しません。</p>
+<p id="status" role="status"></p><h3>👑 天下一統 共通マスター v1.4</h3><button id="sharedDirect">天下一統から直接読み込む</button> <button id="sharedImport">共通マスターを読み込む</button> <input id="sharedFile" type="file" accept=".json,application/json" hidden><p id="sharedStatus" role="status"></p><p class="muted">材料名・分類・単価を参照します。予定・発注実績は変更しません。</p>
 </section>
 <section><h2>12月の手配・準備カレンダー</h2><div id="calendar"></div><h3 class="january-title">1月の営業・片付け予定</h3><p>1/1〜1/3は宝塚・姫路・安志で営業。営業期間全体の作業内容は12/31の欄にあります。</p><div class="scroll" id="schedule"></div></section>
 <div id="events"></div>
@@ -181,6 +181,8 @@ function menuKey(value){
 }
 function itemKey(menu,item){
  const key=nameKey(item);
+ if(menuKey(menu)==='いか焼き' && ['平竹串','竹串（姿 半身）'].map(nameKey).includes(key))return '平竹串';
+ if(menuKey(menu)==='いか焼き' && ['下足竹串','竹串（下足）'].map(nameKey).includes(key))return '下足竹串';
  if(menuKey(menu)==='いか焼き' && ['いか姿','イカ姿','姿'].map(nameKey).includes(key))return '姿';
  if(menuKey(menu)==='いか焼き' && ['いかゲソ','イカゲソ','ゲソ','下足'].map(nameKey).includes(key))return 'ゲソ';
  return key;
@@ -281,7 +283,10 @@ function linkedMaterials(menu,event,localRows,manualTarget){
   const rule=consumption.find(([item])=>matches(item))?.[1];
   const registered=roles.find(row=>matches(row.material));
   const material=materialMaster.find(row=>matches(row.name));
-  const stocks=inventory.filter(row=>matches(row.name));
+  const candidateStocks=inventory.filter(row=>matches(row.name));
+  const mappedRows=sharedRows.filter(x=>matches(x.name));
+  const mappedName=mappedRows.length===1?String(mappedRows[0].inventoryName||'').trim():'';
+  const stocks=mappedName?inventory.filter(row=>nameKey(row.name)===nameKey(mappedName)):candidateStocks;
   const list=shoppingRows.filter(row=>matches(row.item??row.name??row.material));
   const sharedMatches=sharedRows.filter(x=>matches(x.name));
   const sr=sharedMatches.length===1?sharedMatches[0]:null;
@@ -312,14 +317,24 @@ function linkedMaterials(menu,event,localRows,manualTarget){
   const sp=ps.length===1?ps[0]:null;
   if(sr){
    const u=String(sr.unit||(stocks.length===1?stocks[0].unit:'')||'');
-   const n=sr.planMode==='minimum'?quantity(sr.minStock):target!==null&&positive(sr.baseSales)&&positive(sr.baseQty)&&sr.unit?(['杯','袋','本','個','枚','玉','箱'].includes(u)?Math.ceil(target/Number(sr.baseSales)*Number(sr.baseQty)):Math.ceil(target/Number(sr.baseSales)*Number(sr.baseQty)*100)/100):null;
+   const ownBase=positive(sr.baseSales),ownQty=positive(sr.baseQty);
+   const rules=consumption.filter(([item])=>matches(item));
+   const fallbackRule=sr.kind==='サブ'&&rules.length===1&&rules[0][1]?.role==='サブ材料'?rules[0][1]:null;
+   const fallbackOk=fallbackRule&&u&&nameKey(fallbackRule.unit)===nameKey(u)&&positive(fallbackRule.salesBase)&&positive(fallbackRule.useQty);
+   const useOwn=ownBase&&ownQty&&sr.unit;
+   const basis=useOwn?ownBase:fallbackOk?positive(fallbackRule.salesBase):null;
+   const qty=useOwn?ownQty:fallbackOk?positive(fallbackRule.useQty):null;
+   const rawNeed=target!==null&&basis&&qty?target/basis*qty:null;
+   const n=sr.planMode==='minimum'?quantity(sr.minStock):rawNeed===null?null:['杯','袋','本','個','枚','玉','箱'].includes(u)?Math.ceil(rawNeed):Math.ceil(rawNeed*100)/100;
    const usable=stocks.length===1&&u&&nameKey(stocks[0].unit)===nameKey(u)&&quantity(stocks[0].stock)!==null&&quantity(stocks[0].hakobi??0)!==null?Math.max(0,Number(stocks[0].stock)-Number(stocks[0].hakobi??0)):null;
    const p=sp&&String(sp.supplier||'')===String(sr.supplier||'')&&sr.supplier&&u&&nameKey(sp.unit)===nameKey(u)&&positive(sp.pack)?quantity(sp.price):null;
    const shortage=n!==null&&usable!==null?Math.max(0,n-usable):null;
    const lot=positive(sr.orderPack);const purchasePack=p!==null?positive(sp.pack):null;
    const order=shortage===null||!lot?null:Math.ceil(shortage/lot)*lot;
    const cost=order!==null&&purchasePack&&lot%purchasePack===0?order/purchasePack*p:null;
-   return {name,role,need:n,stock:usable,unit:u,price:p,orderUnit:p!==null?sp.pack+' '+u:'',amount:cost,shortage,order,lot,unitMismatch:usable===null};
+   const referencePrice=sp&&sr.supplier&&String(sp.supplier||'')===String(sr.supplier)?quantity(sp.price):null;
+   const priceText=p!==null?yen(p)+' / '+sp.pack+' '+u:referencePrice!==null?yen(referencePrice)+'（購入単位要確認）':'未登録・要確認';
+   return {name,role,need:n,stock:usable,unit:u,price:p,priceText,orderUnit:p!==null?sp.pack+' '+u:'',amount:cost,shortage,order,lot,unitMismatch:usable===null,basisText:sr.planMode==='minimum'?'最低確保数':useOwn?'天下一統の基準':fallbackOk?'既存発注センターの基準':'基準未設定'};
   }
   return {name,role,need,stock,unit,price:null,orderUnit:'',amount:null,shortage:null,order:null,unitMismatch:unitMismatch||orderUnitMismatch};
  });
@@ -400,7 +415,7 @@ function renderVenueMenus(section,group,groupIndex,year){
     const materials=linkedMaterials(menu,selected,rows,manual);
     if(shared&&!shared.recipes.some(r=>menuKey(r.name)===menuKey(menu)))add(content,'p','天下一統の共通マスターにこのネタは未登録です。従来の連動情報を表示します。');
     if(shared)add(content,'p','共通マスター登録材料を優先表示。購入単位・発注ロット未確認の金額は保留します。全会場共通在庫のため、金額は会場別参考値です。合算発注には使わないでください。');
-    if(materials.some(row=>row.need===null))add(content,'p','未設定の必要数量は、対象イベントの買い物リストや発注センターの準備計画を確認してください。');
+    if(materials.some(row=>row.need===null))add(content,'p','基準未設定の材料は天下一統で登録してください。既存発注センターのサブ材料基準は、材料・単位が一意に一致した場合のみ参照します。');
     if(materials.some(row=>row.unitMismatch))add(content,'p','数量と仕入の単位が一致しない行は、金額を保留しています。');
     ['主力材料','サブ材料','分類未設定'].forEach(role=>{
      const matching=materials.filter(material=>material.role===role);
@@ -413,7 +428,7 @@ function renderVenueMenus(section,group,groupIndex,year){
      matching.forEach(row=>{
       const tr=add(body,'tr');
       const display=value=>value===null?'未確認':value.toLocaleString('ja-JP')+(row.unit?' '+row.unit:'');
-      [row.name,display(row.need),display(row.stock),display(row.shortage??null),(row.order!==null&&row.order!==undefined&&row.lot>1?display(row.order)+'（'+(row.order/row.lot)+'ロット）':display(row.order??null)),row.price===null?'未登録・単位要確認':yen(row.price)+(row.orderUnit?' / '+row.orderUnit:''),
+      [row.name+(row.basisText?'\n'+row.basisText:''),display(row.need),display(row.stock),display(row.shortage??null),(row.order!==null&&row.order!==undefined&&row.lot>1?display(row.order)+'（'+(row.order/row.lot)+'ロット）':display(row.order??null)),row.priceText??(row.price===null?'未登録・単位要確認':yen(row.price)+(row.orderUnit?' / '+row.orderUnit:'')),
        row.amount===null?'未算出':yen(row.amount)].forEach(value=>add(tr,'td',value));
      });
     });
