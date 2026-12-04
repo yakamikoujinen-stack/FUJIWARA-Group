@@ -31,7 +31,7 @@
 <button id="restore">バックアップを読み込む</button>
 <input id="file" type="file" accept=".json,application/json" hidden>
 <p class="muted">入力はこの端末のブラウザに自動保存します。別の端末で使うときや来季に備えるときは、バックアップを書き出してください。</p>
-<p id="status" role="status"></p><h3>👑 天下一統 共通マスター v1.2</h3><button id="sharedDirect">天下一統から直接読み込む</button> <button id="sharedImport">共通マスターを読み込む</button> <input id="sharedFile" type="file" accept=".json,application/json" hidden><p id="sharedStatus" role="status"></p><p class="muted">材料名・分類・単価を参照します。予定・発注実績は変更しません。</p>
+<p id="status" role="status"></p><h3>👑 天下一統 共通マスター v1.3</h3><button id="sharedDirect">天下一統から直接読み込む</button> <button id="sharedImport">共通マスターを読み込む</button> <input id="sharedFile" type="file" accept=".json,application/json" hidden><p id="sharedStatus" role="status"></p><p class="muted">材料名・分類・単価を参照します。予定・発注実績は変更しません。</p>
 </section>
 <section><h2>12月の手配・準備カレンダー</h2><div id="calendar"></div><h3 class="january-title">1月の営業・片付け予定</h3><p>1/1〜1/3は宝塚・姫路・安志で営業。営業期間全体の作業内容は12/31の欄にあります。</p><div class="scroll" id="schedule"></div></section>
 <div id="events"></div>
@@ -112,6 +112,7 @@ function valid(value) {
  Array.isArray(plan.events) && plan.events.length===groups.length &&
  plan.events.every(e=>e && validNumber(e.budget) && validText(e.note) && Array.isArray(e.rows) &&
  (e.links===undefined || (e.links && typeof e.links==='object' && !Array.isArray(e.links) && Object.values(e.links).every(validText))) &&
+ (e.salesTargets===undefined || (e.salesTargets && typeof e.salesTargets==='object' && !Array.isArray(e.salesTargets) && Object.values(e.salesTargets).every(v=>typeof v==='string' && /^\d+$/.test(v) && Number.isSafeInteger(Number(v))))) &&
  e.rows.every(row=>row && fields.every(([name,,type])=>type==='number' ? validNumber(row[name]) :
  type==='select' ? statuses.includes(row[name]) : validText(row[name])))));
 }
@@ -242,7 +243,12 @@ window.addEventListener('pageshow',()=>refreshLiveMaster());
 window.addEventListener('storage',e=>{if(e.key==='fujiwara_material_master_v80')refreshLiveMaster()});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshLiveMaster()});
 sharedStatus();
-function linkedMaterials(menu,event,localRows){
+function linkedTarget(menu,event){
+ const plan=relatedRecord(linkedData?.plans,event);
+ const matches=Object.entries(plan?.items??{}).filter(([name])=>menuKey(name)===menuKey(menu));
+ return matches.length===1?quantity(matches[0][1]):null;
+}
+function linkedMaterials(menu,event,localRows,manualTarget){
  const sources=linkedData??{};
  const categoryMatch=name=>menuKey(name)===menuKey(menu);
  const inventory=values(sources.inventory).filter(row=>categoryMatch(row.cat));
@@ -252,7 +258,7 @@ function linkedMaterials(menu,event,localRows){
   .flatMap(([,cfg])=>Object.entries(cfg?.materials??{}));
  const plan=relatedRecord(sources.plans,event);
  const shopping=relatedRecord(sources.shopping,event);
- const target=positive(Object.entries(plan?.items??{}).find(([name])=>categoryMatch(name))?.[1]);
+ const target=manualTarget!==undefined?quantity(manualTarget):linkedTarget(menu,event);
  const shoppingRows=values(shopping?.rows).filter(row=>categoryMatch(row.neta??row.category??row.mainNeta));
  const materialMaster=master.filter(row=>row.type==='material');
  const sale=master.filter(row=>row.type!=='material'&&positive(row.unitPrice))
@@ -306,14 +312,14 @@ function linkedMaterials(menu,event,localRows){
   const sp=ps.length===1?ps[0]:null;
   if(sr){
    const u=String(sr.unit||(stocks.length===1?stocks[0].unit:'')||'');
-   const n=sr.planMode==='minimum'?quantity(sr.minStock):target&&positive(sr.baseSales)&&positive(sr.baseQty)&&sr.unit?(['杯','袋','本','個','枚','玉','箱'].includes(u)?Math.ceil(target/Number(sr.baseSales)*Number(sr.baseQty)):Math.ceil(target/Number(sr.baseSales)*Number(sr.baseQty)*100)/100):null;
+   const n=sr.planMode==='minimum'?quantity(sr.minStock):target!==null&&positive(sr.baseSales)&&positive(sr.baseQty)&&sr.unit?(['杯','袋','本','個','枚','玉','箱'].includes(u)?Math.ceil(target/Number(sr.baseSales)*Number(sr.baseQty)):Math.ceil(target/Number(sr.baseSales)*Number(sr.baseQty)*100)/100):null;
    const usable=stocks.length===1&&u&&nameKey(stocks[0].unit)===nameKey(u)&&quantity(stocks[0].stock)!==null&&quantity(stocks[0].hakobi??0)!==null?Math.max(0,Number(stocks[0].stock)-Number(stocks[0].hakobi??0)):null;
    const p=sp&&String(sp.supplier||'')===String(sr.supplier||'')&&sr.supplier&&u&&nameKey(sp.unit)===nameKey(u)&&positive(sp.pack)?quantity(sp.price):null;
    const shortage=n!==null&&usable!==null?Math.max(0,n-usable):null;
    const lot=positive(sr.orderPack);const purchasePack=p!==null?positive(sp.pack):null;
    const order=shortage===null||!lot?null:Math.ceil(shortage/lot)*lot;
    const cost=order!==null&&purchasePack&&lot%purchasePack===0?order/purchasePack*p:null;
-   return {name,role,need:n,stock:usable,unit:u,price:p,orderUnit:p!==null?sp.pack+' '+u:'',amount:cost,shortage,order,unitMismatch:usable===null};
+   return {name,role,need:n,stock:usable,unit:u,price:p,orderUnit:p!==null?sp.pack+' '+u:'',amount:cost,shortage,order,lot,unitMismatch:usable===null};
   }
   return {name,role,need,stock,unit,price:null,orderUnit:'',amount:null,shortage:null,order:null,unitMismatch:unitMismatch||orderUnitMismatch};
  });
@@ -382,7 +388,16 @@ function renderVenueMenus(section,group,groupIndex,year){
    const content=add(menuPanel,'div');
    function showMenu(){
     content.replaceChildren();
-    const materials=linkedMaterials(menu,selected,rows);
+    const targetKey=JSON.stringify([venue,selected?.key??'',menuKey(menu)]);
+    const manual=group.salesTargets?.[targetKey];
+    const auto=linkedTarget(menu,selected);
+    const targetLabel=add(content,'label','売上目標（円） ');
+    const targetInput=add(targetLabel,'input');targetInput.type='number';targetInput.min='0';targetInput.step='1';targetInput.inputMode='numeric';targetInput.value=manual??(auto===null?'':String(auto));targetInput.style.width='160px';
+    const source=add(content,'p',manual!==undefined?'社長入力の試験目標：'+yen(Number(manual)):auto!==null?'発注センター取得目標：'+yen(auto):'売上目標未取得・未設定。ここで入力できます。');
+    const saveTarget=add(content,'button','目標を保存・再計算');
+    saveTarget.onclick=()=>{const v=targetInput.value;if(v===''||!targetInput.validity.valid||!/^\d+$/.test(v)||!Number.isSafeInteger(Number(v))){source.textContent='0以上の整数を入力してください。';return;}group.salesTargets={...group.salesTargets,[targetKey]:v};const ok=save();showMenu();if(!ok)add(content,'p','端末保存不可：今回の画面でのみ計算。バックアップを書き出してください。');};
+    const clearTarget=add(content,'button','自動取得に戻す');clearTarget.onclick=()=>{if(group.salesTargets)delete group.salesTargets[targetKey];const ok=save();showMenu();if(!ok)add(content,'p','端末保存不可：再読込で以前の設定に戻る可能性があります。');};
+    const materials=linkedMaterials(menu,selected,rows,manual);
     if(shared&&!shared.recipes.some(r=>menuKey(r.name)===menuKey(menu)))add(content,'p','天下一統の共通マスターにこのネタは未登録です。従来の連動情報を表示します。');
     if(shared)add(content,'p','共通マスター登録材料を優先表示。購入単位・発注ロット未確認の金額は保留します。全会場共通在庫のため、金額は会場別参考値です。合算発注には使わないでください。');
     if(materials.some(row=>row.need===null))add(content,'p','未設定の必要数量は、対象イベントの買い物リストや発注センターの準備計画を確認してください。');
@@ -398,7 +413,7 @@ function renderVenueMenus(section,group,groupIndex,year){
      matching.forEach(row=>{
       const tr=add(body,'tr');
       const display=value=>value===null?'未確認':value.toLocaleString('ja-JP')+(row.unit?' '+row.unit:'');
-      [row.name,display(row.need),display(row.stock),display(row.shortage??null),display(row.order??null),row.price===null?'未登録':yen(row.price)+(row.orderUnit?' / '+row.orderUnit:''),
+      [row.name,display(row.need),display(row.stock),display(row.shortage??null),(row.order!==null&&row.order!==undefined&&row.lot>1?display(row.order)+'（'+(row.order/row.lot)+'ロット）':display(row.order??null)),row.price===null?'未登録・単位要確認':yen(row.price)+(row.orderUnit?' / '+row.orderUnit:''),
        row.amount===null?'未算出':yen(row.amount)].forEach(value=>add(tr,'td',value));
      });
     });
