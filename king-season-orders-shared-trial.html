@@ -31,7 +31,7 @@
 <button id="restore">バックアップを読み込む</button>
 <input id="file" type="file" accept=".json,application/json" hidden>
 <p class="muted">入力はこの端末のブラウザに自動保存します。別の端末で使うときや来季に備えるときは、バックアップを書き出してください。</p>
-<p id="status" role="status"></p><h3>👑 天下一統 共通マスター</h3><button id="sharedImport">共通マスターを読み込む</button> <input id="sharedFile" type="file" accept=".json,application/json" hidden><p id="sharedStatus" role="status"></p><p class="muted">材料名・分類・単価を参照します。予定・発注実績は変更しません。</p>
+<p id="status" role="status"></p><h3>👑 天下一統 共通マスター v1.1</h3><button id="sharedDirect">天下一統から直接読み込む</button> <button id="sharedImport">共通マスターを読み込む</button> <input id="sharedFile" type="file" accept=".json,application/json" hidden><p id="sharedStatus" role="status"></p><p class="muted">材料名・分類・単価を参照します。予定・発注実績は変更しません。</p>
 </section>
 <section><h2>12月の手配・準備カレンダー</h2><div id="calendar"></div><h3 class="january-title">1月の営業・片付け予定</h3><p>1/1〜1/3は宝塚・姫路・安志で営業。営業期間全体の作業内容は12/31の欄にあります。</p><div class="scroll" id="schedule"></div></section>
 <div id="events"></div>
@@ -230,7 +230,10 @@ function validShared(d){return d&&d.schema==='fujiwara.shared-material-master.v1
 try{const d=JSON.parse(localStorage.getItem(sharedKey)||'null');if(validShared(d))shared=d}catch{}
 function sharedStatus(){el('sharedStatus').textContent=shared?'取込済み：'+shared.recipes.length+'ネタ・'+shared.prices.length+'単価項目（'+String(shared.exportedAt||'日付不明')+'）':'未取込';}
 el('sharedImport').onclick=()=>el('sharedFile').click();
-el('sharedFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{const d=JSON.parse(await f.text());if(!validShared(d))throw Error();if(shared&&!confirm('共通マスターの参照用コピーを更新しますか？'))return;localStorage.setItem(sharedKey,JSON.stringify(d));shared=d;sharedStatus();linkedPanels.forEach(fn=>fn());}catch{el('sharedStatus').textContent='取込失敗：共通マスターJSONまたは保存容量を確認してください。';}};
+function readSharedFile(f){return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result));reader.onerror=()=>reject(new Error('ファイル読込失敗'));reader.readAsText(f);});}
+function acceptShared(d){if(!validShared(d))throw Error('共通マスター形式不一致');if(shared&&!confirm('共通マスターの参照用コピーを更新しますか？'))return;let persisted=true;try{localStorage.setItem(sharedKey,JSON.stringify(d))}catch(e){persisted=false}shared=d;sharedStatus();if(!persisted)el('sharedStatus').textContent+=' ／ 端末保存不可・今回の画面のみ';try{linkedPanels.forEach(fn=>fn())}catch(e){el('sharedStatus').textContent+=' ／ 表示更新エラー：'+e.message}}
+el('sharedFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{let raw=await readSharedFile(f);const d=JSON.parse(raw.replace(/^\uFEFF/,''));acceptShared(d);}catch(err){el('sharedStatus').textContent='取込失敗：'+err.message;}finally{e.target.value='';}};
+el('sharedDirect').onclick=()=>{try{const raw=localStorage.getItem('fujiwara_material_master_v80');if(!raw)throw Error('同じSafari内に天下一統の保存台帳がありません。JSON取込を使用してください。');const d=JSON.parse(raw);acceptShared({schema:'fujiwara.shared-material-master.v1',exportedAt:new Date().toISOString(),source:'fujiwara_material_master_v80',recipes:d.recipes,prices:d.prices});}catch(e){el('sharedStatus').textContent=e.message;}};
 sharedStatus();
 function linkedMaterials(menu,event,localRows){
  const sources=linkedData??{};
