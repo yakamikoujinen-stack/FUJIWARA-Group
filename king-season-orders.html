@@ -5,6 +5,16 @@
 <title>KING｜年末年始・えびす神社</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f2f5fa;color:#172e48;font:16px system-ui,sans-serif}header{background:#142b46;color:white;padding:22px max(16px,calc((100% - 1160px)/2))}header a{color:#ffdd8a}h1{font-size:clamp(23px,5vw,34px);margin:12px 0 0}main{max-width:1200px;margin:auto;padding:16px}section{background:white;border:1px solid #dce4ee;border-radius:14px;margin:16px 0;padding:16px}h2{margin:0 0 12px;font-size:21px}h3{margin-bottom:8px}p{line-height:1.55;margin:8px 0}button,input,select,textarea{font:inherit;color:inherit;padding:8px;border:1px solid #9caec2;border-radius:7px;background:white}button{cursor:pointer;color:#fff;background:#23577f;border-color:#23577f}textarea{width:100%}label{display:inline-block;margin:4px 8px 4px 0}input[type=number]{width:110px}.scroll{overflow:auto}table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:8px;border-bottom:1px solid #e0e7ef;vertical-align:top}th{background:#eef3f9;white-space:nowrap}td input:not([type=number]):not([type=date]):not([type=checkbox]){width:150px}output{font-weight:700;white-space:nowrap}.muted{color:#455e75}#status{min-height:1.6em}@media print{button,header a,#storage,.remove{display:none}.scroll{overflow:visible}section{break-inside:auto}}
+.calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.weekday{text-align:center;font-weight:700;color:#455e75;padding:6px 0}
+.calendar-day{display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-height:80px;min-width:0;padding:7px;background:#fff;border-color:#dce4ee;color:#172e48;text-align:left}
+.calendar-day[aria-pressed=true]{background:#e5f1fd;border-color:#23577f;box-shadow:inset 0 0 0 1px #23577f}
+.calendar-day:disabled{background:#f4f6f9;color:#728398;cursor:default}
+.calendar-day span{font-size:clamp(10px,1.5vw,13px);overflow-wrap:anywhere;line-height:1.25}
+.calendar-day.done{border-color:#569071}
+.day-detail{padding:12px;margin-top:12px;border-radius:8px;background:#eef3f9}
+.day-detail h3{margin-top:0}.january-title{margin-top:22px}
+@media print{button.calendar-day{display:flex}}
 </style>
 <header><a id="back" href="king.html">← キングに戻る</a><h1>年末年始・えびす神社</h1></header>
 <main>
@@ -17,7 +27,7 @@
 <p class="muted">入力はこの端末のブラウザに自動保存します。別の端末で使うときや来季に備えるときは、バックアップを書き出してください。</p>
 <p id="status" role="status"></p>
 </section>
-<section><h2>今からの手配と準備予定</h2><div class="scroll" id="schedule"></div></section>
+<section><h2>12月の手配・準備カレンダー</h2><div id="calendar"></div><h3 class="january-title">1月の営業・片付け予定</h3><p>1/1〜1/3は宝塚・姫路・安志で営業。営業期間全体の作業内容は12/31の欄にあります。</p><div class="scroll" id="schedule"></div></section>
 <div id="events"></div>
 </main>
 <script>
@@ -41,6 +51,13 @@ const dates = [
  ['1/4〜1/7','年末年始の残在庫を確認し、えびす神社に回せる分を計上。追加購入・納品・積込み。'],
  ['1/8〜1/11','えびす神社で営業。販売数、追加仕入れ、残数を記録。'],
  ['1/12以降','注文数・実際の支払額・残数を確定し、来季へのメモを書いてバックアップ。']
+];
+const december = [
+ [4,10,'仕入先に確認'],[11,20,'見積・予約'],
+ [21,21,'担当・在庫'],[22,22,'機材点検'],[23,23,'資材手配'],
+ [24,24,'冷凍品確認'],[25,25,'果物の受取確認'],[26,26,'看板・釣銭'],
+ [27,27,'検品・仕分け'],[28,28,'不足分手配'],[29,29,'積込み確認'],
+ [30,30,'生鮮品・搬入準備'],[31,31,'3会場で営業']
 ];
 const groups = [['年末年始','12/31〜1/3'],['えびす神社','1/8〜1/11']];
 const fields = [
@@ -70,6 +87,7 @@ function seed() {
 const base = '2026';
 let data = {[base]:seed()};
 let season = base;
+let selectedDay=4;
 const validNumber = v => v === '' || (typeof v === 'string' && /^\d+(\.\d+)?$/.test(v) && Number.isFinite(Number(v)));
 const validText = v => typeof v === 'string';
 function valid(value) {
@@ -122,16 +140,66 @@ function input(parent,label,value,type,update){
 }
 const yen = value => Math.round(value).toLocaleString('ja-JP')+'円';
 function estimate(row){return row.qty!=='' && row.price!=='' ? Number(row.qty)*Number(row.price) : null;}
+function renderCalendar(plan){
+ const calendar=el('calendar');
+ calendar.replaceChildren();
+ add(calendar,'p',season+'年12月4日〜31日。日付を押すと作業内容と完了チェックが開きます。');
+ const grid=add(calendar,'div');
+ grid.className='calendar';
+ const weekdays=['日','月','火','水','木','金','土'];
+ weekdays.forEach(day=>{add(grid,'div',day).className='weekday';});
+ const offset=new Date(Number(season),11,1).getDay();
+ for(let i=0;i<offset;i++)add(grid,'div').setAttribute('aria-hidden','true');
+ const buttons=[];
+ for(let day=1;day<=31;day++){
+  const index=december.findIndex(([start,end])=>day>=start && day<=end);
+  const button=add(grid,'button');
+  button.className='calendar-day';
+  add(button,'strong',String(day));
+  button.disabled=index===-1;
+  if(button.disabled)continue;
+  const task=plan.tasks[index];
+  const short=december[index][2];
+  const summary=add(button,'span',short);
+  function mark(){
+   summary.textContent=(task.done?'✓ ':'')+short;
+   button.classList.toggle('done',task.done);
+  }
+  mark();
+  button.setAttribute('aria-label','12月'+day+'日 '+short);
+  buttons.push({day,index,button,mark});
+  button.onclick=()=>{selectedDay=day;showDay();};
+ }
+ const detail=add(calendar,'div');
+ detail.className='day-detail';
+ function showDay(){
+  const {index}=buttons.find(entry=>entry.day===selectedDay);
+  buttons.forEach(({day,button})=>button.setAttribute('aria-pressed',String(day===selectedDay)));
+  detail.replaceChildren();
+  const task=plan.tasks[index];
+  add(detail,'h3','12月'+selectedDay+'日（'+weekdays[(offset+selectedDay-1)%7]+'）');
+  add(detail,'p','作業期間 '+dates[index][0]);
+  input(detail,'作業内容 '+dates[index][0],task.task,'textarea',v=>task.task=v);
+  const label=add(detail,'label','作業完了 ');
+  input(label,dates[index][0]+'の作業完了',task.done,'checkbox',v=>{
+   task.done=v;
+   buttons.filter(entry=>entry.index===index).forEach(entry=>entry.mark());
+  });
+ }
+ showDay();
+}
 function render(){
  const plan=data[season];
  const selector=el('season');
  selector.replaceChildren();
  Object.keys(data).sort().reverse().forEach(year=>{add(selector,'option',year+'〜'+(Number(year)+1)).value=year;});
  selector.value=season;
+ renderCalendar(plan);
  const schedule=el('schedule');
  schedule.replaceChildren();
  const body=table(schedule,['日程','作業内容','完了']);
  plan.tasks.forEach((task,i)=>{
+  if(i<december.length)return;
   const row=add(body,'tr');
   const day=dates[i][0];
   add(row,'td',day);
