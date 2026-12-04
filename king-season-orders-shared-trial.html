@@ -21,7 +21,7 @@
 .neta-menu>summary{color:#23577f}.neta-menu h4{margin:14px 0 4px}.neta-menu table{min-width:760px;table-layout:fixed}.neta-menu th,.neta-menu td{font-size:13px;overflow-wrap:anywhere;white-space:normal}.neta-menu td:first-child{white-space:pre-line;width:18%}
 .event-select{display:block;max-width:100%;margin:5px 0 12px}
 @media print{button.calendar-day{display:flex}}
- .materialCompact{display:grid;gap:8px}.materialCompact article{border:1px solid #dce4ee;border-radius:9px;padding:10px;min-width:0}.materialCompact h5{font-size:15px;margin:0 0 5px}.materialCompact dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:8px 0}.materialCompact dt{font-size:12px;color:#455e75}.materialCompact dd{margin:2px 0;font-weight:600;overflow-wrap:anywhere}.materialCompact .money{font-size:17px;color:#23577f}.batchPreview{border:1px solid #b9cddb;border-radius:10px;padding:12px;margin:12px 0}.batchPreview li{margin:4px 0}@media(max-width:500px){.materialCompact dl{grid-template-columns:repeat(2,minmax(0,1fr))}} </style>
+ .materialCompact{display:grid;gap:8px}.materialCompact article{border:1px solid #dce4ee;border-radius:9px;padding:10px;min-width:0}.materialCompact h5{font-size:15px;margin:0 0 5px}.materialCompact dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:8px 0}.materialCompact dt{font-size:12px;color:#455e75}.materialCompact dd{margin:2px 0;font-weight:600;overflow-wrap:anywhere}.materialCompact .money{font-size:17px;color:#23577f}.batchPreview{border:1px solid #b9cddb;border-radius:10px;padding:12px;margin:12px 0}.batchPreview li{margin:4px 0}@media(max-width:500px){.materialCompact dl{grid-template-columns:repeat(2,minmax(0,1fr))}}  .calendarOverlay{display:grid;gap:3px;margin-top:4px}.calendarOverlay span{display:block;font-size:11px;line-height:1.3;overflow-wrap:anywhere}.calendarOverlay .orderBadge{color:#a34412}.calendarOverlay .deliveryBadge{color:#166b58}.calendarProcurement{border-left:3px solid #b8cddd;padding-left:8px;font-size:14px} </style>
 <header><a id="back" href="king.html">← キングに戻る</a><h1>年末年始・えびす神社</h1></header>
 <main>
 <section id="storage">
@@ -31,7 +31,7 @@
 <button id="restore">バックアップを読み込む</button>
 <input id="file" type="file" accept=".json,application/json" hidden>
 <p class="muted">入力はこの端末のブラウザに自動保存します。別の端末で使うときや来季に備えるときは、バックアップを書き出してください。</p>
-<p id="status" role="status"></p><h3>👑 天下一統 共通マスター v2.0</h3><button id="sharedDirect">天下一統から直接読み込む</button> <button id="sharedImport">共通マスターを読み込む</button> <input id="sharedFile" type="file" accept=".json,application/json" hidden><p id="sharedStatus" role="status"></p><p class="muted">材料名・分類・単価を参照します。予定・発注実績は変更しません。</p>
+<p id="status" role="status"></p><h3>👑 天下一統 共通マスター v2.1</h3><button id="sharedDirect">天下一統から直接読み込む</button> <button id="sharedImport">共通マスターを読み込む</button> <input id="sharedFile" type="file" accept=".json,application/json" hidden><p id="sharedStatus" role="status"></p><p class="muted">材料名・分類・単価を参照します。予定・発注実績は変更しません。</p>
 </section>
 <section><h2>12月の手配・準備カレンダー</h2><div id="calendar"></div><h3 class="january-title">1月の営業・片付け予定</h3><p>1/1〜1/3は宝塚・姫路・安志で営業。営業期間全体の作業内容は12/31の欄にあります。</p><div class="scroll" id="schedule"></div></section>
 <div id="events"></div>
@@ -392,8 +392,8 @@ function renderVenueMenus(section,group,groupIndex,year){
  function updateOverview(){
   const priorSchedule=summaryPanel.querySelector('[data-season-schedule]');if(priorSchedule){scheduleOpen=priorSchedule.open;priorSchedule.querySelectorAll('[data-supplier]').forEach(p=>{if(p.open)openSuppliers.add(p.dataset.supplier);else openSuppliers.delete(p.dataset.supplier)});scheduleFilter=priorSchedule.querySelector('select')?.value||'0';}
   summaryPanel.replaceChildren();add(summaryPanel,'h3','会場別・全会場 発注試算');
-  if(!linkedData||linkedLoading){add(summaryPanel,'p','イベント・在庫を取得中です。取得完了後に自動再計算します。');return;}
-  if(!Object.hasOwn(linkedData,'events')||!Object.hasOwn(linkedData,'inventory')){add(summaryPanel,'p','イベントまたは在庫の取得に失敗しました。下の情報更新ボタンで再取得してください。');return;}
+  if(!linkedData||linkedLoading){calendarSources.delete(groupIndex);refreshCalendarOverlay();add(summaryPanel,'p','イベント・在庫を取得中です。取得完了後に自動再計算します。');return;}
+  if(!Object.hasOwn(linkedData,'events')||!Object.hasOwn(linkedData,'inventory')){calendarSources.delete(groupIndex);refreshCalendarOverlay();add(summaryPanel,'p','イベントまたは在庫の取得に失敗しました。下の情報更新ボタンで再取得してください。');return;}
   add(summaryPanel,'p','会場別金額は共通在庫を各会場で参照する参考値。合計しません。一括試算はこの期間内だけの計算です。');
   const missing=[];const pools=new Map();let readyMenus=0;let expected=0;let targetTotal=0;
   venues.forEach((menus,venue)=>{
@@ -442,6 +442,7 @@ function renderVenueMenus(section,group,groupIndex,year){
  scheduleRows.push({rec,row,due,delivery,status,warning,manual,auto,completed,scheduleKey,special});
  }
  scheduleRows.sort((a,b)=>(a.due||'9999').localeCompare(b.due||'9999'));
+ calendarSources.set(groupIndex,scheduleRows);refreshCalendarOverlay();
  add(schedule,'p','通常の仕入条件でイベント前日までの納品を仮計算。年末年始の休業・特別締切は仕入先へ確認してください。登録済み日付を優先し、未登録の手配状況は推測しません。数量未確定の材料も確認用に表示します。');
  const filter=add(schedule,'select');['すべて','未発注・要確認','発注済・入荷済'].forEach((v,i)=>add(filter,'option',v).value=String(i));filter.value=scheduleFilter;const scBody=add(schedule,'div');
  function drawSchedule(){
@@ -545,6 +546,19 @@ function renderVenueMenus(section,group,groupIndex,year){
  });
  linkedPanels.push(drawTargets);drawTargets();updateOverview();
 }
+let calendarSources=new Map(),refreshCalendarOverlay=()=>{};
+function calendarEntries(){
+ const rows=[...calendarSources.values()].flat();
+ const entries=[];
+ for(const z of rows){
+ if(!z.rec.selected)continue;
+ for(const [kind,date,confirmed] of [['発注',z.due,!!(z.special.due||z.manual?.due)],['納品',z.delivery,!!(z.special.delivery||z.manual?.delivery)]]){
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(date||''))continue;
+ const done=kind==='発注'?z.completed:z.status==='入荷済';
+ entries.push({kind,date,confirmed,done,supplier:z.row.supplier||'仕入先未設定',material:z.row.name,venue:z.rec.venue,menu:z.rec.menu,status:z.status,quantity:z.row.order,unit:z.row.unit});
+ }}
+ return entries.sort((a,b)=>a.date.localeCompare(b.date)||a.kind.localeCompare(b.kind));
+}
 function renderCalendar(plan){
  const calendar=el('calendar');
  calendar.replaceChildren();
@@ -555,7 +569,7 @@ function renderCalendar(plan){
  weekdays.forEach(day=>{add(grid,'div',day).className='weekday';});
  const offset=new Date(Number(season),11,1).getDay();
  for(let i=0;i<offset;i++)add(grid,'div').setAttribute('aria-hidden','true');
- const buttons=[];
+ const buttons=[];const dateList=add(calendar,'details');add(dateList,'summary','発注・納品予定一覧（12月・1月・期間外）');const dateBody=add(dateList,'div');
  for(let day=1;day<=31;day++){
   const index=december.findIndex(([start,end])=>day>=start && day<=end);
   const button=add(grid,'button');
@@ -563,7 +577,7 @@ function renderCalendar(plan){
   add(button,'strong',String(day));
   button.disabled=index===-1;
   if(button.disabled)continue;
-  const summary=add(button,'span');
+  const summary=add(button,'span');const overlay=add(button,'div');overlay.className='calendarOverlay';
   const read=()=>plan.decemberEdits?.[day] ?? {title:december[index][2],...plan.tasks[index]};
   function mark(){
    const {title,done}=read();
@@ -572,7 +586,7 @@ function renderCalendar(plan){
    button.setAttribute('aria-label',('12月'+day+'日 '+title).trim());
   }
   mark();
-  buttons.push({day,button,mark,read});
+  buttons.push({day,button,mark,read,overlay});
   button.onclick=()=>{
    selectedDay=day;
    showDay();
@@ -595,6 +609,8 @@ function renderCalendar(plan){
   input(taskLabel,'作業内容',task.task,'textarea',v=>updateDay('task',v));
   const label=add(detail,'label','作業完了 ');
   input(label,'12月'+day+'日の作業完了',task.done,'checkbox',v=>updateDay('done',v));
+  const procurement=add(detail,'div');procurement.id='calendarProcurementDetail';
+  drawProcurement(procurement,season+'-12-'+String(day).padStart(2,'0'));
   const status=add(detail,'p','変更はこの端末に自動保存します。');
   status.className='muted';
   status.setAttribute('role','status');
@@ -605,10 +621,25 @@ function renderCalendar(plan){
    return saved=>{status.textContent=saved?'この日の予定を保存しました。':'保存できませんでした。バックアップを書き出してください。';};
   }
  }
- showDay();
+ function drawProcurement(parent,date){
+ parent.replaceChildren();add(parent,'h4','発注・納品予定（自動連動）');
+ const entries=calendarEntries().filter(e=>e.date===date);
+ if(!entries.length)add(parent,'p','表示できる日程なし（未設定材料は発注管理で確認）');
+ entries.forEach(e=>{const p=add(parent,'p',(e.done?'✓ ':'')+(e.confirmed?'登録':'仮')+' '+e.kind+'：'+e.supplier+'／'+e.material+'／'+e.venue+'・'+e.menu+'／'+e.status);p.className=e.done?'muted':'calendarProcurement';});
+ }
+ refreshCalendarOverlay=()=>{
+ const entries=calendarEntries();
+ for(const {day,overlay} of buttons){overlay.replaceChildren();const date=season+'-12-'+String(day).padStart(2,'0');const list=entries.filter(e=>e.date===date);
+ for(const kind of ['発注','納品']){const subset=list.filter(e=>e.kind===kind);if(!subset.length)continue;const confirmed=subset.filter(e=>e.confirmed).length;const p=add(overlay,'span',kind+' '+subset.length+'件'+(confirmed<subset.length?'（仮含む）':''));p.className=kind==='発注'?'orderBadge':'deliveryBadge';}}
+ const p=detail.querySelector('#calendarProcurementDetail');if(p)drawProcurement(p,season+'-12-'+String(selectedDay).padStart(2,'0'));
+ dateBody.replaceChildren();const note=add(dateBody,'p',linkedLoading||!linkedData?'連動情報を取得中':'登録日程を優先。仮日程は年末年始の営業確認が必要です。件数は材料・会場別であり、注文件数ではありません。');
+ const dates=[...new Set(entries.map(e=>e.date))];for(const date of dates){const d=add(dateBody,'details');add(d,'summary',date+' ／ '+entries.filter(e=>e.date===date).length+'件');drawProcurement(d,date)}
+ if(!dates.length)add(dateBody,'p','表示できる日程はありません。');
+ };
+ showDay();refreshCalendarOverlay();
 }
 function render(){
- const plan=data[season];
+ const plan=data[season];calendarSources=new Map();
  const selector=el('season');
  selector.replaceChildren();
  Object.keys(data).sort().reverse().forEach(year=>{add(selector,'option',year+'〜'+(Number(year)+1)).value=year;});
