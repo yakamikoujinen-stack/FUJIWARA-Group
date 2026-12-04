@@ -31,7 +31,7 @@
 <button id="restore">バックアップを読み込む</button>
 <input id="file" type="file" accept=".json,application/json" hidden>
 <p class="muted">入力はこの端末のブラウザに自動保存します。別の端末で使うときや来季に備えるときは、バックアップを書き出してください。</p>
-<p id="status" role="status"></p><h3>👑 天下一統 共通マスター v1.4</h3><button id="sharedDirect">天下一統から直接読み込む</button> <button id="sharedImport">共通マスターを読み込む</button> <input id="sharedFile" type="file" accept=".json,application/json" hidden><p id="sharedStatus" role="status"></p><p class="muted">材料名・分類・単価を参照します。予定・発注実績は変更しません。</p>
+<p id="status" role="status"></p><h3>👑 天下一統 共通マスター v1.5</h3><button id="sharedDirect">天下一統から直接読み込む</button> <button id="sharedImport">共通マスターを読み込む</button> <input id="sharedFile" type="file" accept=".json,application/json" hidden><p id="sharedStatus" role="status"></p><p class="muted">材料名・分類・単価を参照します。予定・発注実績は変更しません。</p>
 </section>
 <section><h2>12月の手配・準備カレンダー</h2><div id="calendar"></div><h3 class="january-title">1月の営業・片付け予定</h3><p>1/1〜1/3は宝塚・姫路・安志で営業。営業期間全体の作業内容は12/31の欄にあります。</p><div class="scroll" id="schedule"></div></section>
 <div id="events"></div>
@@ -277,6 +277,7 @@ function linkedMaterials(menu,event,localRows,manualTarget){
  inventory.forEach(row=>register(row.name));
  shoppingRows.forEach(row=>register(row.item??row.name??row.material));
  if(!names.size)localRows.forEach(row=>register(row.item));
+ localRows.filter(row=>menuKey(row.menu)==='いか袋').forEach(row=>register(String(row.item||'').trim()||'いか袋（規格要確認）'));
  defaults.forEach(register);
  return [...names.values()].map(name=>{
   const matches=value=>itemKey(menu,value)===itemKey(menu,name);
@@ -290,7 +291,8 @@ function linkedMaterials(menu,event,localRows,manualTarget){
   const list=shoppingRows.filter(row=>matches(row.item??row.name??row.material));
   const sharedMatches=sharedRows.filter(x=>matches(x.name));
   const sr=sharedMatches.length===1?sharedMatches[0]:null;
-  const role=[sr?.kind==='主力'?'主力材料':sr?.kind==='サブ'?'サブ材料':null,rule?.role,registered?.role,defaults.some(matches)?'主力材料':null,stocks.length?'サブ材料':null]
+  const bagRow=localRows.some(row=>menuKey(row.menu)==='いか袋'&&matches(String(row.item||'').trim()||'いか袋（規格要確認）'));
+  const role=[sr?.kind==='主力'?'主力材料':sr?.kind==='サブ'?'サブ材料':null,bagRow?'サブ材料':null,rule?.role,registered?.role,defaults.some(matches)?'主力材料':null,stocks.length?'サブ材料':null]
    .find(value=>value==='主力材料'||value==='サブ材料')??'分類未設定';
   const useBase=positive(rule?.role==='主力材料'?rule.salesAmount:rule?.salesBase);
   const useQty=positive(rule?.role==='主力材料'?rule.materialQty:rule?.useQty);
@@ -339,6 +341,7 @@ function linkedMaterials(menu,event,localRows,manualTarget){
   return {name,role,need,stock,unit,price:null,orderUnit:'',amount:null,shortage:null,order:null,unitMismatch:unitMismatch||orderUnitMismatch};
  });
 }
+function seasonalDisplayMenu(row){return menuKey(row.menu)==='いか袋'?'いか焼き':row.menu;}
 function renderVenueMenus(section,group,groupIndex,year){
  const venues=new Map();
  group.rows.forEach(row=>{
@@ -346,8 +349,11 @@ function renderVenueMenus(section,group,groupIndex,year){
   if(!venues.has(row.venue))venues.set(row.venue,new Map());
   const menus=venues.get(row.venue);
   if(!row.menu)return;
-  if(!menus.has(row.menu))menus.set(row.menu,[]);
-  menus.get(row.menu).push(row);
+  const displayMenu=seasonalDisplayMenu(row);
+  const existing=[...menus.keys()].find(m=>menuKey(m)===menuKey(displayMenu));
+  const menu=existing??displayMenu;
+  if(!menus.has(menu))menus.set(menu,[]);
+  menus.get(menu).push(row);
  });
  if(!venues.size)return;
  const refresh=add(section,'button','メイン・発注センターの情報を更新');
@@ -413,6 +419,8 @@ function renderVenueMenus(section,group,groupIndex,year){
     saveTarget.onclick=()=>{const v=targetInput.value;if(v===''||!targetInput.validity.valid||!/^\d+$/.test(v)||!Number.isSafeInteger(Number(v))){source.textContent='0以上の整数を入力してください。';return;}group.salesTargets={...group.salesTargets,[targetKey]:v};const ok=save();showMenu();if(!ok)add(content,'p','端末保存不可：今回の画面でのみ計算。バックアップを書き出してください。');};
     const clearTarget=add(content,'button','自動取得に戻す');clearTarget.onclick=()=>{if(group.salesTargets)delete group.salesTargets[targetKey];const ok=save();showMenu();if(!ok)add(content,'p','端末保存不可：再読込で以前の設定に戻る可能性があります。');};
     const materials=linkedMaterials(menu,selected,rows,manual);
+    const bagRows=rows.filter(row=>menuKey(row.menu)==='いか袋');
+    if(bagRows.length)add(content,'p','旧登録「いか袋」'+bagRows.length+'行は、いか焼きのサブ材料として表示。元の発注・実績行は保持しています。袋の規格が不明な場合は計算保留。');
     if(shared&&!shared.recipes.some(r=>menuKey(r.name)===menuKey(menu)))add(content,'p','天下一統の共通マスターにこのネタは未登録です。従来の連動情報を表示します。');
     if(shared)add(content,'p','共通マスター登録材料を優先表示。購入単位・発注ロット未確認の金額は保留します。全会場共通在庫のため、金額は会場別参考値です。合算発注には使わないでください。');
     if(materials.some(row=>row.need===null))add(content,'p','基準未設定の材料は天下一統で登録してください。既存発注センターのサブ材料基準は、材料・単位が一意に一致した場合のみ参照します。');
