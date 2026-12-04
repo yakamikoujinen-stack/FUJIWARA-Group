@@ -31,7 +31,7 @@
 <button id="restore">バックアップを読み込む</button>
 <input id="file" type="file" accept=".json,application/json" hidden>
 <p class="muted">入力はこの端末のブラウザに自動保存します。別の端末で使うときや来季に備えるときは、バックアップを書き出してください。</p>
-<p id="status" role="status"></p><h3>👑 天下一統 共通マスター v1.6</h3><button id="sharedDirect">天下一統から直接読み込む</button> <button id="sharedImport">共通マスターを読み込む</button> <input id="sharedFile" type="file" accept=".json,application/json" hidden><p id="sharedStatus" role="status"></p><p class="muted">材料名・分類・単価を参照します。予定・発注実績は変更しません。</p>
+<p id="status" role="status"></p><h3>👑 天下一統 共通マスター v1.7</h3><button id="sharedDirect">天下一統から直接読み込む</button> <button id="sharedImport">共通マスターを読み込む</button> <input id="sharedFile" type="file" accept=".json,application/json" hidden><p id="sharedStatus" role="status"></p><p class="muted">材料名・分類・単価を参照します。予定・発注実績は変更しません。</p>
 </section>
 <section><h2>12月の手配・準備カレンダー</h2><div id="calendar"></div><h3 class="january-title">1月の営業・片付け予定</h3><p>1/1〜1/3は宝塚・姫路・安志で営業。営業期間全体の作業内容は12/31の欄にあります。</p><div class="scroll" id="schedule"></div></section>
 <div id="events"></div>
@@ -366,6 +366,14 @@ function renderVenueMenus(section,group,groupIndex,year){
  if(!venues.size)return;
  const summaryPanel=add(section,'div');summaryPanel.className='batchPreview';
  const snapshots=new Map();
+ const targetPanel=add(section,'details');targetPanel.className='batchPreview';add(targetPanel,'summary','会場別 売上目標の一括設定');const targetBody=add(targetPanel,'div');
+ function drawTargets(){if(targetBody.dataset.dirty==='1')return;targetBody.replaceChildren();const edits=[];const options=availableEvents(year,groupIndex);
+ venues.forEach((menus,venue)=>{add(targetBody,'h4',venue);const saved=group.links?.[venue];const suggestions=options.filter(e=>nameKey(e.name).includes(nameKey(venue)));const event=options.find(e=>e.key===saved)??(saved===undefined&&suggestions.length===1?suggestions[0]:null);
+ const sel=add(targetBody,'select');add(sel,'option','イベントを選択').value='';options.forEach(e=>add(sel,'option',e.start+' '+e.name).value=e.key);sel.value=event?.key??'';
+ sel.onchange=()=>{if(targetBody.dataset.dirty==='1'&&!confirm('未保存の目標入力を破棄しますか？')){sel.value=event?.key??'';return}targetBody.dataset.dirty='0';group.links={...group.links,[venue]:sel.value};const ok=save();linkedPanels.forEach(fn=>fn());drawTargets();if(!ok)alert('端末保存不可');};
+ menus.forEach((rows,menu)=>{const k=JSON.stringify([venue,event?.key??'',menuKey(menu)]);const l=add(targetBody,'label',menu+'（円） ');const inp=add(l,'input');inp.type='number';inp.min='0';inp.step='1';inp.inputMode='numeric';inp.value=group.salesTargets?.[k]??linkedTarget(menu,event)??'';inp.disabled=!event;inp.oninput=()=>targetBody.dataset.dirty='1';edits.push({k,inp,initial:inp.value});add(targetBody,'p',event?'':'イベントを選択してください。');});});
+ add(targetBody,'button','売上目標を一括保存・再計算').onclick=()=>{const changed=edits.filter(e=>!e.inp.disabled&&e.inp.value!==e.initial);if(changed.some(e=>!e.inp.validity.valid||e.inp.value!==''&&(!/^\d+$/.test(e.inp.value)||!Number.isSafeInteger(Number(e.inp.value))))){alert('0以上の整数を入力してください');return}const next={...group.salesTargets};changed.forEach(e=>{if(e.inp.value==='')delete next[e.k];else next[e.k]=e.inp.value});group.salesTargets=next;targetBody.dataset.dirty='0';const ok=save();linkedPanels.forEach(fn=>fn());drawTargets();if(!ok)alert('端末保存不可。バックアップを保存してください。');};}
+ targetPanel.addEventListener('toggle',()=>{if(targetPanel.open&&!linkedData)refreshLinkedData()});
  function updateOverview(){
   summaryPanel.replaceChildren();add(summaryPanel,'h3','会場別・全会場 発注試算');
   add(summaryPanel,'p','会場別金額は共通在庫を各会場で参照する参考値。合計しません。一括試算はこの期間内だけの計算です。');
@@ -380,18 +388,20 @@ function renderVenueMenus(section,group,groupIndex,year){
    });
   });
   add(summaryPanel,'p','目標確認済み '+readyMenus+' / '+expected+'ネタ');
-  const out=add(summaryPanel,'div');out.className='materialCompact';let total=0,computed=0,held=0;
+  const out=add(summaryPanel,'div');out.className='materialCompact';let total=0,computed=0,held=0;const supplierRows=[];
   for(const entries of pools.values()){
    const first=entries[0].row;const compatible=entries.every(({row,rec})=>rec.selected&&rec.target!=null&&!row.minimum&&row.need!=null&&row.stock!=null&&row.stock===first.stock&&row.unit===first.unit&&row.lot===first.lot&&row.lot>0&&row.priceId===first.priceId&&row.supplier===first.supplier&&row.price===first.price&&row.purchasePack===first.purchasePack);
    if(!compatible||readyMenus!==expected||missing.some(x=>x.includes('在庫')||x.includes('必要数量')||x.includes('イベントまたは'))){held++;continue}
    const need=entries.reduce((sum,e)=>sum+e.row.need,0);const shortage=Math.max(0,need-first.stock);const order=Math.ceil(shortage/first.lot)*first.lot;const amount=first.price!=null&&first.purchasePack&&first.lot%first.purchasePack===0?order/first.purchasePack*first.price:null;
    materialCard(out,{...first,name:first.name+'（'+entries.map(e=>e.rec.venue+'・'+e.rec.menu).join('、')+'）',need,shortage,order,amount});
-   if(amount!=null){total+=amount;computed++}else held++;
+   if(amount!=null){total+=amount;computed++;supplierRows.push({supplier:first.supplier,name:first.name,order,unit:first.unit,amount})}else held++;
   }
   add(summaryPanel,'p','一括試算：算出済み '+yen(total)+'（'+computed+'材料）／ 保留 '+held+'在庫グループ。未照合材料は別途確認。');
   if(!computed)add(summaryPanel,'p','全会場の目標・必要数量・在庫が確認できるまで一括発注を保留します。');
   const details=add(summaryPanel,'details');add(details,'summary','未設定・要確認一覧 '+missing.length+'件');const ul=add(details,'ul');missing.forEach(x=>add(ul,'li',x));
-  add(summaryPanel,'p','試験値です。発注済み数量・期間外イベントの引当・次期間への持越しは未控除。本番発注には使用しないでください。');
+  const masterLink=add(details,'a','天下一統で材料・単価を設定する');masterLink.href='FUJIWARA_order_prep_trial_v10_2_20261205.html';masterLink.target='_blank';masterLink.rel='noopener';
+ const suppliers=add(summaryPanel,'details');add(suppliers,'summary','仕入先別の発注試算・手配状況');const names=[...new Set([...supplierRows.map(r=>r.supplier),...group.rows.map(r=>r.supplier||'仕入先未設定')])];names.forEach(name=>{add(suppliers,'h4',name||'仕入先未設定');const calc=supplierRows.filter(r=>r.supplier===name);add(suppliers,'p',calc.length?'一括試算 '+yen(calc.reduce((n,r)=>n+r.amount,0)):'一括試算 未確定');calc.forEach(r=>add(suppliers,'p',r.name+'：'+r.order+' '+r.unit+' ／ '+yen(r.amount)));group.rows.filter(r=>(r.supplier||'仕入先未設定')===name).forEach(r=>{const d=add(suppliers,'div');d.className='batchPreview';add(d,'strong',r.venue+' / '+r.item);add(d,'p','発注・予約期限：'+(r.due||'未設定')+' ／ 納品・引取：'+(r.delivery||'未設定'));add(d,'p','手配状況：'+r.status+' ／ 実発注数：'+(r.ordered||'未入力')+' '+r.unit);});});add(suppliers,'p','日付・手配状況は下の「発注・実績の入力」で編集できます。自動算出とは別の記録です。');
+ add(summaryPanel,'p','試験値です。発注済み数量・期間外イベントの引当・次期間への持越しは未控除。本番発注には使用しないでください。');
  }
  const refresh=add(section,'button','メイン・発注センターの情報を更新');
  refresh.onclick=()=>{linkStatus.textContent='読み込み中…';refreshLinkedData();};
@@ -456,7 +466,7 @@ function renderVenueMenus(section,group,groupIndex,year){
     saveTarget.onclick=()=>{const v=targetInput.value;if(v===''||!targetInput.validity.valid||!/^\d+$/.test(v)||!Number.isSafeInteger(Number(v))){source.textContent='0以上の整数を入力してください。';return;}group.salesTargets={...group.salesTargets,[targetKey]:v};const ok=save();showMenu();if(!ok)add(content,'p','端末保存不可：今回の画面でのみ計算。バックアップを書き出してください。');};
     const clearTarget=add(content,'button','自動取得に戻す');clearTarget.onclick=()=>{if(group.salesTargets)delete group.salesTargets[targetKey];const ok=save();showMenu();if(!ok)add(content,'p','端末保存不可：再読込で以前の設定に戻る可能性があります。');};
     const materials=linkedMaterials(menu,selected,rows,manual);
-    snapshots.set(JSON.stringify([venue,menu]),{venue,menu,selected,target:manual===undefined?auto:quantity(manual),materials});updateOverview();
+    snapshots.set(JSON.stringify([venue,menu]),{venue,menu,selected,target:manual===undefined?auto:quantity(manual),materials});updateOverview();drawTargets();
     add(content,'p','ネタ別参考金額：'+subtotalText(materials));
     const bagRows=rows.filter(row=>menuKey(row.menu)==='いか袋');
     if(bagRows.length)add(content,'p','旧登録「いか袋」'+bagRows.length+'行は、いか焼きのサブ材料として表示。元の発注・実績行は保持しています。袋の規格が不明な場合は計算保留。');
@@ -477,7 +487,7 @@ function renderVenueMenus(section,group,groupIndex,year){
   linkedPanels.push(showVenue);
   showVenue();
  });
- updateOverview();
+ linkedPanels.push(drawTargets);drawTargets();updateOverview();
 }
 function renderCalendar(plan){
  const calendar=el('calendar');
