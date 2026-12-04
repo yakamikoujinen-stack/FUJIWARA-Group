@@ -31,7 +31,7 @@
 <button id="restore">バックアップを読み込む</button>
 <input id="file" type="file" accept=".json,application/json" hidden>
 <p class="muted">入力はこの端末のブラウザに自動保存します。別の端末で使うときや来季に備えるときは、バックアップを書き出してください。</p>
-<p id="status" role="status"></p><h3>👑 天下一統 共通マスター v1.1</h3><button id="sharedDirect">天下一統から直接読み込む</button> <button id="sharedImport">共通マスターを読み込む</button> <input id="sharedFile" type="file" accept=".json,application/json" hidden><p id="sharedStatus" role="status"></p><p class="muted">材料名・分類・単価を参照します。予定・発注実績は変更しません。</p>
+<p id="status" role="status"></p><h3>👑 天下一統 共通マスター v1.2</h3><button id="sharedDirect">天下一統から直接読み込む</button> <button id="sharedImport">共通マスターを読み込む</button> <input id="sharedFile" type="file" accept=".json,application/json" hidden><p id="sharedStatus" role="status"></p><p class="muted">材料名・分類・単価を参照します。予定・発注実績は変更しません。</p>
 </section>
 <section><h2>12月の手配・準備カレンダー</h2><div id="calendar"></div><h3 class="january-title">1月の営業・片付け予定</h3><p>1/1〜1/3は宝塚・姫路・安志で営業。営業期間全体の作業内容は12/31の欄にあります。</p><div class="scroll" id="schedule"></div></section>
 <div id="events"></div>
@@ -181,6 +181,7 @@ function menuKey(value){
 function itemKey(menu,item){
  const key=nameKey(item);
  if(menuKey(menu)==='いか焼き' && ['いか姿','イカ姿','姿'].map(nameKey).includes(key))return '姿';
+ if(menuKey(menu)==='いか焼き' && ['いかゲソ','イカゲソ','ゲソ','下足'].map(nameKey).includes(key))return 'ゲソ';
  return key;
 }
 const positive=value=>Number.isFinite(Number(value)) && Number(value)>0?Number(value):null;
@@ -225,15 +226,21 @@ function relatedRecord(records,event){
 }
 const starterMain={'いか焼き':['姿','ゲソ'],'10円パン':['ミックス粉','三温糖','たまご'],'肉巻きおにぎり':['肉巻き']};
 const sharedKey='fujiwara.king.season.sharedMaster.v1';
-let shared=null;
+let shared=null,sharedLive=false;
+function loadLiveMaster(){try{const raw=localStorage.getItem('fujiwara_material_master_v80');if(!raw)return false;const d=JSON.parse(raw);const payload={schema:'fujiwara.shared-material-master.v1',recipes:d.recipes,prices:d.prices,source:'fujiwara_material_master_v80'};if(!validShared(payload))return false;shared=payload;sharedLive=true;return true}catch(e){return false}}
 function validShared(d){return d&&d.schema==='fujiwara.shared-material-master.v1'&&Array.isArray(d.recipes)&&d.recipes.every(r=>r&&typeof r.name==='string'&&Array.isArray(r.rows)&&r.rows.every(x=>x&&typeof x.name==='string'&&['主力','サブ'].includes(x.kind)))&&Array.isArray(d.prices)&&d.prices.every(p=>p&&typeof p.id==='string'&&typeof p.name==='string');}
 try{const d=JSON.parse(localStorage.getItem(sharedKey)||'null');if(validShared(d))shared=d}catch{}
-function sharedStatus(){el('sharedStatus').textContent=shared?'取込済み：'+shared.recipes.length+'ネタ・'+shared.prices.length+'単価項目（'+String(shared.exportedAt||'日付不明')+'）':'未取込';}
+loadLiveMaster();
+function sharedStatus(){if(sharedLive){el('sharedStatus').textContent='自動連動中：'+shared.recipes.length+'ネタ・'+shared.prices.length+'単価項目（天下一統の保存台帳を直接参照・二重保存なし）';return}el('sharedStatus').textContent=shared?'取込済み：'+shared.recipes.length+'ネタ・'+shared.prices.length+'単価項目（'+String(shared.exportedAt||'日付不明')+'）':'未取込';}
 el('sharedImport').onclick=()=>el('sharedFile').click();
 function readSharedFile(f){return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result));reader.onerror=()=>reject(new Error('ファイル読込失敗'));reader.readAsText(f);});}
-function acceptShared(d){if(!validShared(d))throw Error('共通マスター形式不一致');if(shared&&!confirm('共通マスターの参照用コピーを更新しますか？'))return;let persisted=true;try{localStorage.setItem(sharedKey,JSON.stringify(d))}catch(e){persisted=false}shared=d;sharedStatus();if(!persisted)el('sharedStatus').textContent+=' ／ 端末保存不可・今回の画面のみ';try{linkedPanels.forEach(fn=>fn())}catch(e){el('sharedStatus').textContent+=' ／ 表示更新エラー：'+e.message}}
+function acceptShared(d){if(!validShared(d))throw Error('共通マスター形式不一致');if(shared&&!confirm('共通マスターの参照用コピーを更新しますか？'))return;let persisted=true;try{localStorage.setItem(sharedKey,JSON.stringify(d))}catch(e){persisted=false}shared=d;sharedLive=false;sharedStatus();if(!persisted)el('sharedStatus').textContent+=' ／ 端末保存不可・今回の画面のみ';try{linkedPanels.forEach(fn=>fn())}catch(e){el('sharedStatus').textContent+=' ／ 表示更新エラー：'+e.message}}
 el('sharedFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{let raw=await readSharedFile(f);const d=JSON.parse(raw.replace(/^\uFEFF/,''));acceptShared(d);}catch(err){el('sharedStatus').textContent='取込失敗：'+err.message;}finally{e.target.value='';}};
-el('sharedDirect').onclick=()=>{try{const raw=localStorage.getItem('fujiwara_material_master_v80');if(!raw)throw Error('同じSafari内に天下一統の保存台帳がありません。JSON取込を使用してください。');const d=JSON.parse(raw);acceptShared({schema:'fujiwara.shared-material-master.v1',exportedAt:new Date().toISOString(),source:'fujiwara_material_master_v80',recipes:d.recipes,prices:d.prices});}catch(e){el('sharedStatus').textContent=e.message;}};
+function refreshLiveMaster(){if(loadLiveMaster()){sharedStatus();linkedPanels.forEach(fn=>fn());return true}return false}
+el('sharedDirect').onclick=()=>{if(!refreshLiveMaster())el('sharedStatus').textContent='天下一統の保存台帳を取得できません。JSON取込を使用してください。'};
+window.addEventListener('pageshow',()=>refreshLiveMaster());
+window.addEventListener('storage',e=>{if(e.key==='fujiwara_material_master_v80')refreshLiveMaster()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshLiveMaster()});
 sharedStatus();
 function linkedMaterials(menu,event,localRows){
  const sources=linkedData??{};
@@ -298,14 +305,17 @@ function linkedMaterials(menu,event,localRows){
   const ps=(shared?.prices??[]).filter(p=>sr?.priceId&&p.id===sr.priceId);
   const sp=ps.length===1?ps[0]:null;
   if(sr){
-   const u=String(sr.unit||'');
-   const n=sr.planMode==='minimum'?null:target&&positive(sr.baseSales)&&positive(sr.baseQty)&&u?Math.ceil(target/Number(sr.baseSales)*Number(sr.baseQty)*100)/100:null;
+   const u=String(sr.unit||(stocks.length===1?stocks[0].unit:'')||'');
+   const n=sr.planMode==='minimum'?quantity(sr.minStock):target&&positive(sr.baseSales)&&positive(sr.baseQty)&&sr.unit?(['杯','袋','本','個','枚','玉','箱'].includes(u)?Math.ceil(target/Number(sr.baseSales)*Number(sr.baseQty)):Math.ceil(target/Number(sr.baseSales)*Number(sr.baseQty)*100)/100):null;
    const usable=stocks.length===1&&u&&nameKey(stocks[0].unit)===nameKey(u)&&quantity(stocks[0].stock)!==null&&quantity(stocks[0].hakobi??0)!==null?Math.max(0,Number(stocks[0].stock)-Number(stocks[0].hakobi??0)):null;
    const p=sp&&String(sp.supplier||'')===String(sr.supplier||'')&&sr.supplier&&u&&nameKey(sp.unit)===nameKey(u)&&positive(sp.pack)?quantity(sp.price):null;
-   const cost=n!==null&&usable!==null&&p!==null?Math.ceil(Math.max(0,n-usable)/Number(sp.pack))*p:null;
-   return {name,role,need:n,stock:usable,unit:u,price:p,orderUnit:p!==null?sp.pack+' '+u:'',amount:cost,unitMismatch:usable===null};
+   const shortage=n!==null&&usable!==null?Math.max(0,n-usable):null;
+   const lot=positive(sr.orderPack);const purchasePack=p!==null?positive(sp.pack):null;
+   const order=shortage===null||!lot?null:Math.ceil(shortage/lot)*lot;
+   const cost=order!==null&&purchasePack&&lot%purchasePack===0?order/purchasePack*p:null;
+   return {name,role,need:n,stock:usable,unit:u,price:p,orderUnit:p!==null?sp.pack+' '+u:'',amount:cost,shortage,order,unitMismatch:usable===null};
   }
-  return {name,role,need,stock,unit,price,orderUnit,amount,unitMismatch:unitMismatch||orderUnitMismatch};
+  return {name,role,need,stock,unit,price:null,orderUnit:'',amount:null,shortage:null,order:null,unitMismatch:unitMismatch||orderUnitMismatch};
  });
 }
 function renderVenueMenus(section,group,groupIndex,year){
@@ -374,7 +384,7 @@ function renderVenueMenus(section,group,groupIndex,year){
     content.replaceChildren();
     const materials=linkedMaterials(menu,selected,rows);
     if(shared&&!shared.recipes.some(r=>menuKey(r.name)===menuKey(menu)))add(content,'p','天下一統の共通マスターにこのネタは未登録です。従来の連動情報を表示します。');
-    if(shared)add(content,'p','共通マスター登録材料を優先表示。全会場共通在庫のため、金額は会場別参考値です。合算発注には使わないでください。');
+    if(shared)add(content,'p','共通マスター登録材料を優先表示。購入単位・発注ロット未確認の金額は保留します。全会場共通在庫のため、金額は会場別参考値です。合算発注には使わないでください。');
     if(materials.some(row=>row.need===null))add(content,'p','未設定の必要数量は、対象イベントの買い物リストや発注センターの準備計画を確認してください。');
     if(materials.some(row=>row.unitMismatch))add(content,'p','数量と仕入の単位が一致しない行は、金額を保留しています。');
     ['主力材料','サブ材料','分類未設定'].forEach(role=>{
@@ -384,11 +394,11 @@ function renderVenueMenus(section,group,groupIndex,year){
      if(!matching.length){add(content,'p','登録なし');return;}
      const wrapper=add(content,'div');
      wrapper.className='scroll';
-     const body=table(wrapper,['材料','必要数量','現在庫','仕入単価','不足分の仕入見込']);
+     const body=table(wrapper,['材料','必要数量','現在庫','不足数量','発注数量','仕入単価（購入単位）','不足分の仕入見込']);
      matching.forEach(row=>{
       const tr=add(body,'tr');
       const display=value=>value===null?'未確認':value.toLocaleString('ja-JP')+(row.unit?' '+row.unit:'');
-      [row.name,display(row.need),display(row.stock),row.price===null?'未登録':yen(row.price)+(row.orderUnit?' / '+row.orderUnit:''),
+      [row.name,display(row.need),display(row.stock),display(row.shortage??null),display(row.order??null),row.price===null?'未登録':yen(row.price)+(row.orderUnit?' / '+row.orderUnit:''),
        row.amount===null?'未算出':yen(row.amount)].forEach(value=>add(tr,'td',value));
      });
     });
