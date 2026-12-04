@@ -31,7 +31,7 @@
 <button id="restore">バックアップを読み込む</button>
 <input id="file" type="file" accept=".json,application/json" hidden>
 <p class="muted">入力はこの端末のブラウザに自動保存します。別の端末で使うときや来季に備えるときは、バックアップを書き出してください。</p>
-<p id="status" role="status"></p><h3>👑 天下一統 共通マスター v1.7</h3><button id="sharedDirect">天下一統から直接読み込む</button> <button id="sharedImport">共通マスターを読み込む</button> <input id="sharedFile" type="file" accept=".json,application/json" hidden><p id="sharedStatus" role="status"></p><p class="muted">材料名・分類・単価を参照します。予定・発注実績は変更しません。</p>
+<p id="status" role="status"></p><h3>👑 天下一統 共通マスター v1.8</h3><button id="sharedDirect">天下一統から直接読み込む</button> <button id="sharedImport">共通マスターを読み込む</button> <input id="sharedFile" type="file" accept=".json,application/json" hidden><p id="sharedStatus" role="status"></p><p class="muted">材料名・分類・単価を参照します。予定・発注実績は変更しません。</p>
 </section>
 <section><h2>12月の手配・準備カレンダー</h2><div id="calendar"></div><h3 class="january-title">1月の営業・片付け予定</h3><p>1/1〜1/3は宝塚・姫路・安志で営業。営業期間全体の作業内容は12/31の欄にあります。</p><div class="scroll" id="schedule"></div></section>
 <div id="events"></div>
@@ -336,7 +336,7 @@ function linkedMaterials(menu,event,localRows,manualTarget){
    const cost=order!==null&&purchasePack&&lot%purchasePack===0?order/purchasePack*p:null;
    const referencePrice=sp&&sr.supplier&&String(sp.supplier||'')===String(sr.supplier)?quantity(sp.price):null;
    const priceText=p!==null?yen(p)+' / '+sp.pack+' '+u:referencePrice!==null?yen(referencePrice)+'（購入単位要確認）':'未登録・要確認';
-   return {name,role,need:n,stock:usable,unit:u,price:p,priceText,orderUnit:p!==null?sp.pack+' '+u:'',amount:cost,shortage,order,lot,purchasePack,priceId:sr.priceId||'',supplier:sr.supplier||'',minimum:sr.planMode==='minimum',stockRef:stocks.length===1?stocks[0]:null,unitMismatch:usable===null,basisText:sr.planMode==='minimum'?'最低確保数':useOwn?'天下一統の基準':fallbackOk?'既存発注センターの基準':'基準未設定'};
+   return {name,role,need:n,stock:usable,unit:u,price:p,priceText,orderUnit:p!==null?sp.pack+' '+u:'',amount:cost,shortage,order,lot,purchasePack,priceId:sr.priceId||'',supplier:sr.supplier||'',orderDay:sr.orderDay||'',arrivalDay:sr.arrivalDay||'',minimum:sr.planMode==='minimum',stockRef:stocks.length===1?stocks[0]:null,unitMismatch:usable===null,basisText:sr.planMode==='minimum'?'最低確保数':useOwn?'天下一統の基準':fallbackOk?'既存発注センターの基準':'基準未設定'};
   }
   return {name,role,need,stock,unit,price:null,orderUnit:'',amount:null,shortage:null,order:null,unitMismatch:unitMismatch||orderUnitMismatch};
  });
@@ -349,6 +349,19 @@ function materialCard(parent,row){
 }
 function materialIssues(row){const a=[];if(row.need==null)a.push('必要数量・基準');if(row.stock==null)a.push('在庫');if(row.order==null)a.push('発注数量・ロット');if(row.price==null)a.push('単価・購入単位');if(row.amount==null)a.push('金額');return a}
 function subtotalText(rows){return '算出済み '+yen(rows.reduce((sum,r)=>sum+(r.amount??0),0))+' ／ 金額未算出 '+rows.filter(r=>r.amount==null).length+'件';}
+function seasonalSchedule(start,x){
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(start||''))return null;
+ const shift=(d,n)=>{const v=new Date(d+'T12:00:00Z');v.setUTCDate(v.getUTCDate()+n);return v.toISOString().slice(0,10)};
+ const dow=d=>new Date(d+'T12:00:00Z').getUTCDay();
+ let delivery=shift(start,-1),order='',time='';
+ if(x.orderDay==='火曜日午前中'&&x.arrivalDay==='金曜日'){while(dow(delivery)!==5)delivery=shift(delivery,-1);order=shift(delivery,-3);time='午前中'}
+ else if(x.orderDay==='月曜日'&&x.arrivalDay==='木曜日'){while(dow(delivery)!==4)delivery=shift(delivery,-1);order=shift(delivery,-3)}
+ else if(x.orderDay==='月〜土16時'&&x.arrivalDay==='翌日'){while(dow(shift(delivery,-1))===0)delivery=shift(delivery,-1);order=shift(delivery,-1);time='16時'}
+ else if(x.orderDay==='3日前注文・前日引取'){order=shift(delivery,-3)}
+ else if(x.orderDay==='当日購入'&&x.arrivalDay==='当日'){order=start;delivery=start;time='店頭購入'}
+ else return null;
+ return {order,delivery,time};
+}
 function seasonalDisplayMenu(row){return menuKey(row.menu)==='いか袋'?'いか焼き':row.menu;}
 function renderVenueMenus(section,group,groupIndex,year){
  const venues=new Map();
@@ -377,16 +390,18 @@ function renderVenueMenus(section,group,groupIndex,year){
  function updateOverview(){
   summaryPanel.replaceChildren();add(summaryPanel,'h3','会場別・全会場 発注試算');
   add(summaryPanel,'p','会場別金額は共通在庫を各会場で参照する参考値。合計しません。一括試算はこの期間内だけの計算です。');
-  const missing=[];const pools=new Map();let readyMenus=0;let expected=0;
+  const missing=[];const pools=new Map();let readyMenus=0;let expected=0;let targetTotal=0;
   venues.forEach((menus,venue)=>{
    expected+=menus.size;const records=[...snapshots.values()].filter(x=>x.venue===venue);const rows=records.flatMap(x=>x.materials);
-   add(summaryPanel,'p',venue+'：'+subtotalText(rows));
+   const venueTarget=records.filter(x=>x.selected&&x.target!=null).reduce((n,x)=>n+x.target,0);targetTotal+=venueTarget;
+   add(summaryPanel,'p',venue+'：売上目標 '+yen(venueTarget)+' ／ 仕入参考 '+subtotalText(rows));
    records.forEach(rec=>{if(rec.selected&&rec.target!=null)readyMenus++;else missing.push(venue+' / '+rec.menu+'：イベントまたは売上目標未設定');
     rec.materials.forEach(row=>{const issues=materialIssues(row);if(issues.length)missing.push(venue+' / '+rec.menu+' / '+row.name+'：'+issues.join('・'));
      if(!row.stockRef){return;}const key=row.stockRef;if(!pools.has(key))pools.set(key,[]);pools.get(key).push({row,rec});
     });
    });
   });
+  add(summaryPanel,'h3','売上目標合計 '+yen(targetTotal)+(readyMenus===expected?'':'（設定済み分）'));
   add(summaryPanel,'p','目標確認済み '+readyMenus+' / '+expected+'ネタ');
   const out=add(summaryPanel,'div');out.className='materialCompact';let total=0,computed=0,held=0;const supplierRows=[];
   for(const entries of pools.values()){
@@ -400,6 +415,28 @@ function renderVenueMenus(section,group,groupIndex,year){
   if(!computed)add(summaryPanel,'p','全会場の目標・必要数量・在庫が確認できるまで一括発注を保留します。');
   const details=add(summaryPanel,'details');add(details,'summary','未設定・要確認一覧 '+missing.length+'件');const ul=add(details,'ul');missing.forEach(x=>add(ul,'li',x));
   const masterLink=add(details,'a','天下一統で材料・単価を設定する');masterLink.href='FUJIWARA_order_prep_trial_v10_2_20261205.html';masterLink.target='_blank';masterLink.rel='noopener';
+ const schedule=add(summaryPanel,'details');add(schedule,'summary','発注期限・納品予定／警告一覧');
+ const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+ const scheduleRows=[];
+ for(const rec of snapshots.values())for(const row of rec.materials){
+ if(rec.target===0)continue;
+ const candidates=group.rows.filter(r=>r.venue===rec.venue&&menuKey(seasonalDisplayMenu(r))===menuKey(rec.menu)&&itemKey(rec.menu,r.item)===itemKey(rec.menu,row.name)&&r.supplier&&r.supplier===row.supplier);
+ const manual=candidates.length===1?candidates[0]:null;
+ const auto=seasonalSchedule(rec.selected?.start,row);
+ const due=manual?.due||auto?.order||'',delivery=manual?.delivery||auto?.delivery||'';
+ const status=manual?.status||'未確認';
+ const completed=['発注済','一部入荷','入荷済'].includes(status);
+ const diff=due?(Date.parse(due+'T00:00:00Z')-Date.parse(today+'T00:00:00Z'))/86400000:null;
+ let warning=!due||!delivery?'日程未設定':!manual?.due||!manual?.delivery?'通常条件の仮日程・年末年始の営業確認': '登録日程';
+ if(!completed&&diff!==null&&diff<=3)warning=(diff<0?'期限超過':diff===0?'本日期限':'期限まで'+diff+'日')+'／'+warning;
+ if(completed&&delivery&&delivery<today&&status!=='入荷済')warning='納品状況要確認／'+warning;
+ scheduleRows.push({rec,row,due,delivery,status,warning,manual,auto,completed});
+ }
+ scheduleRows.sort((a,b)=>(a.due||'9999').localeCompare(b.due||'9999'));
+ add(schedule,'p','通常の仕入条件でイベント前日までの納品を仮計算。年末年始の休業・特別締切は仕入先へ確認してください。登録済み日付を優先し、未登録の手配状況は推測しません。数量未確定の材料も確認用に表示します。');
+ const filter=add(schedule,'select');['すべて','未発注・要確認','発注済・入荷済'].forEach((v,i)=>add(filter,'option',v).value=String(i));const scBody=add(schedule,'div');
+ function drawSchedule(){scBody.replaceChildren();for(const z of scheduleRows){if(filter.value==='1'&&z.completed||filter.value==='2'&&!z.completed)continue;const card=add(scBody,'div');card.className='batchPreview';add(card,'strong',(z.row.supplier||'仕入先未設定')+' ／ '+z.row.name);add(card,'p',z.rec.venue+' ／ '+z.rec.menu);add(card,'p','発注期限：'+(z.due||'未設定')+(!z.manual?.due&&z.auto?.time?' '+z.auto.time:'')+' ／ 納品：'+(z.delivery||'未設定'));add(card,'p','手配状況：'+z.status);const warn=add(card,'p',z.warning);warn.style.color='#9a5700';}}
+ filter.onchange=drawSchedule;drawSchedule();
  const suppliers=add(summaryPanel,'details');add(suppliers,'summary','仕入先別の発注試算・手配状況');const names=[...new Set([...supplierRows.map(r=>r.supplier),...group.rows.map(r=>r.supplier||'仕入先未設定')])];names.forEach(name=>{add(suppliers,'h4',name||'仕入先未設定');const calc=supplierRows.filter(r=>r.supplier===name);add(suppliers,'p',calc.length?'一括試算 '+yen(calc.reduce((n,r)=>n+r.amount,0)):'一括試算 未確定');calc.forEach(r=>add(suppliers,'p',r.name+'：'+r.order+' '+r.unit+' ／ '+yen(r.amount)));group.rows.filter(r=>(r.supplier||'仕入先未設定')===name).forEach(r=>{const d=add(suppliers,'div');d.className='batchPreview';add(d,'strong',r.venue+' / '+r.item);add(d,'p','発注・予約期限：'+(r.due||'未設定')+' ／ 納品・引取：'+(r.delivery||'未設定'));add(d,'p','手配状況：'+r.status+' ／ 実発注数：'+(r.ordered||'未入力')+' '+r.unit);});});add(suppliers,'p','日付・手配状況は下の「発注・実績の入力」で編集できます。自動算出とは別の記録です。');
  add(summaryPanel,'p','試験値です。発注済み数量・期間外イベントの引当・次期間への持越しは未控除。本番発注には使用しないでください。');
  }
