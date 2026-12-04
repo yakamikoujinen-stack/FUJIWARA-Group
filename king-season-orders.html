@@ -16,6 +16,10 @@
 .day-detail h3{margin-top:0}.january-title{margin-top:22px}
 .day-detail label.edit-field{display:block;margin:10px 0}
 .edit-field input,.edit-field textarea{display:block;width:100%;margin-top:4px}
+.neta-venue,.neta-menu,.manual-orders{margin:9px 0;border:1px solid #dce4ee;border-radius:9px;padding:10px}
+.neta-venue>summary,.neta-menu>summary,.manual-orders>summary{cursor:pointer;font-weight:700;padding:7px}
+.neta-menu>summary{color:#23577f}.neta-menu h4{margin:14px 0 4px}.neta-menu table{min-width:550px}
+.event-select{display:block;max-width:100%;margin:5px 0 12px}
 @media print{button.calendar-day{display:flex}}
 </style>
 <header><a id="back" href="king.html">← キングに戻る</a><h1>年末年始・えびす神社</h1></header>
@@ -32,6 +36,8 @@
 <section><h2>12月の手配・準備カレンダー</h2><div id="calendar"></div><h3 class="january-title">1月の営業・片付け予定</h3><p>1/1〜1/3は宝塚・姫路・安志で営業。営業期間全体の作業内容は12/31の欄にあります。</p><div class="scroll" id="schedule"></div></section>
 <div id="events"></div>
 </main>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js" defer></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js" defer></script>
 <script>
 'use strict';
 const key = 'fujiwara.king.seasonOrders.v1';
@@ -105,6 +111,7 @@ function valid(value) {
  validDayEdits(plan.decemberEdits) &&
  Array.isArray(plan.events) && plan.events.length===groups.length &&
  plan.events.every(e=>e && validNumber(e.budget) && validText(e.note) && Array.isArray(e.rows) &&
+ (e.links===undefined || (e.links && typeof e.links==='object' && !Array.isArray(e.links) && Object.values(e.links).every(validText))) &&
  e.rows.every(row=>row && fields.every(([name,,type])=>type==='number' ? validNumber(row[name]) :
  type==='select' ? statuses.includes(row[name]) : validText(row[name])))));
 }
@@ -149,6 +156,221 @@ function input(parent,label,value,type,update){
 }
 const yen = value => Math.round(value).toLocaleString('ja-JP')+'円';
 function estimate(row){return row.qty!=='' && row.price!=='' ? Number(row.qty)*Number(row.price) : null;}
+const linkedPaths={
+ events:'fujiwara/events',
+ inventory:'fujiwara/invItems',
+ master:'fujiwara/mainNetaSalesSharedV1/customMaster',
+ plans:'fujiwara/inventory_order_center_v1/eventPlansV11',
+ usage:'fujiwara/inventory_order_center_v1/materialUsageV16',
+ roles:'fujiwara/inventory_order_center_v1/materialRolesV4/links',
+ purchases:'fujiwara/inventory_order_center_v1/purchaseMasterV18',
+ shopping:'fujiwara/shoppingLists'
+};
+let linkedData=null, linkedLoading=null, linkedPanels=[];
+const values=value=>value && typeof value==='object'?Object.values(value).filter(Boolean):[];
+const stockKey=value=>String(value??'').trim().replace(/\s+/g,'').toLowerCase();
+const nameKey=value=>stockKey(String(value??'').normalize('NFKC')).replace(/[・･]/g,'');
+function menuKey(value){
+ const key=nameKey(value);
+ if(['肉巻き','肉巻おにぎり','肉巻きおにぎり'].includes(key))return '肉巻きおにぎり';
+ if(key==='10円玉のパン')return '10円パン';
+ if(key==='フルーツ飴')return 'フルーツあめ';
+ if(key==='苺大福')return 'いちご大福';
+ return key;
+}
+function itemKey(menu,item){
+ const key=nameKey(item);
+ if(menuKey(menu)==='いか焼き' && ['いか姿','イカ姿','姿'].map(nameKey).includes(key))return '姿';
+ return key;
+}
+const positive=value=>Number.isFinite(Number(value)) && Number(value)>0?Number(value):null;
+const quantity=value=>value!=='' && value!=null && Number.isFinite(Number(value)) && Number(value)>=0?Number(value):null;
+async function refreshLinkedData(){
+ if(linkedLoading)return linkedLoading;
+ linkedLoading=(async()=>{
+  if(document.readyState==='loading')await new Promise(resolve=>document.addEventListener('DOMContentLoaded',resolve,{once:true}));
+  const results=await Promise.allSettled(Object.entries(linkedPaths).map(async ([key,path])=>{
+   if(typeof firebase==='undefined')throw Error('Firebase unavailable');
+   const db=(firebase.apps.length?firebase.app():firebase.initializeApp({
+    databaseURL:'https://fujiwara-group-3a600-default-rtdb.firebaseio.com'
+   })).database();
+   const snapshot=await db.ref(path).once('value');
+   return [key,snapshot.val()];
+  }));
+  linkedData=Object.fromEntries(results.filter(result=>result.status==='fulfilled').map(result=>result.value));
+ })();
+ try{await linkedLoading;}
+ finally{linkedLoading=null;linkedPanels.forEach(update=>update());}
+}
+function availableEvents(year,groupIndex){
+ const first=groupIndex===0?year+'-12-31':(Number(year)+1)+'-01-08';
+ const last=(Number(year)+1)+(groupIndex===0?'-01-03':'-01-11');
+ return values(linkedData?.events).flatMap(event=>{
+  const start=String(event?.date??'').slice(0,10);
+  const end=String(event?.dateEnd||event?.endDate||event?.toDate||start).slice(0,10);
+  if(!event?.name||!/^\d{4}-\d{2}-\d{2}$/.test(start)||start>last||end<first)return [];
+  const id=String(event.id??'');
+  return [{key:id?'id:'+id:'date:'+start+':'+event.name,id,name:event.name,start}];
+ }).sort((a,b)=>a.start.localeCompare(b.start)||a.name.localeCompare(b.name,'ja'));
+}
+function relatedRecord(records,event){
+ if(!event)return null;
+ const entries=values(records);
+ const byId=event.id?entries.filter(r=>String(r.eventId??'')===event.id):[];
+ if(byId.length===1)return byId[0];
+ if(byId.length>1)return null;
+ const byDate=entries.filter(r=>String(r.eventDate??r.date??'').slice(0,10)===event.start &&
+  nameKey(r.eventName??r.name)===nameKey(event.name));
+ return byDate.length===1?byDate[0]:null;
+}
+const starterMain={'いか焼き':['姿','ゲソ'],'10円パン':['ミックス粉','三温糖','たまご'],'肉巻きおにぎり':['肉巻き']};
+function linkedMaterials(menu,event,localRows){
+ const sources=linkedData??{};
+ const categoryMatch=name=>menuKey(name)===menuKey(menu);
+ const inventory=values(sources.inventory).filter(row=>categoryMatch(row.cat));
+ const roles=values(sources.roles).filter(row=>categoryMatch(row.neta));
+ const master=Object.entries(sources.master??{}).filter(([name])=>categoryMatch(name)).flatMap(([,rows])=>values(rows));
+ const consumption=Object.entries(sources.usage??{}).filter(([name])=>categoryMatch(name))
+  .flatMap(([,cfg])=>Object.entries(cfg?.materials??{}));
+ const plan=relatedRecord(sources.plans,event);
+ const shopping=relatedRecord(sources.shopping,event);
+ const target=positive(Object.entries(plan?.items??{}).find(([name])=>categoryMatch(name))?.[1]);
+ const shoppingRows=values(shopping?.rows).filter(row=>categoryMatch(row.neta??row.category??row.mainNeta));
+ const materialMaster=master.filter(row=>row.type==='material');
+ const sale=master.filter(row=>row.type!=='material'&&positive(row.unitPrice))
+  .sort((a,b)=>(Number(a.order)||999)-(Number(b.order)||999))[0];
+ const defaults=starterMain[menuKey(menu)]??[];
+ const names=new Map();
+ const register=name=>{const key=itemKey(menu,name);if(key&&!names.has(key))names.set(key,String(name));};
+ consumption.forEach(([name])=>register(name));
+ materialMaster.forEach(row=>register(row.name));
+ roles.forEach(row=>register(row.material));
+ inventory.forEach(row=>register(row.name));
+ shoppingRows.forEach(row=>register(row.item??row.name??row.material));
+ if(!names.size)localRows.forEach(row=>register(row.item));
+ defaults.forEach(register);
+ return [...names.values()].map(name=>{
+  const matches=value=>itemKey(menu,value)===itemKey(menu,name);
+  const rule=consumption.find(([item])=>matches(item))?.[1];
+  const registered=roles.find(row=>matches(row.material));
+  const material=materialMaster.find(row=>matches(row.name));
+  const stocks=inventory.filter(row=>matches(row.name));
+  const list=shoppingRows.filter(row=>matches(row.item??row.name??row.material));
+  const role=[rule?.role,registered?.role,defaults.some(matches)?'主力材料':null,stocks.length?'サブ材料':null]
+   .find(value=>value==='主力材料'||value==='サブ材料')??'分類未設定';
+  const useBase=positive(rule?.role==='主力材料'?rule.salesAmount:rule?.salesBase);
+  const useQty=positive(rule?.role==='主力材料'?rule.materialQty:rule?.useQty);
+  const yieldQty=positive(material?.yieldQty);
+  const needFromList=list.map(row=>quantity(row.need??row.requiredQty??row.required));
+  const need=target&&useBase&&useQty?Math.round(target/useBase*useQty*100)/100:
+   target&&yieldQty&&sale?Math.ceil(Math.floor(target/Number(sale.unitPrice))/yieldQty):
+   needFromList.length&&needFromList.every(value=>value!==null)?needFromList.reduce((sum,value)=>sum+value,0):null;
+  const unit=rule?.unit||material?.unit||list[0]?.unit||stocks[0]?.unit||'';
+  const needUnits=new Set(list.map(row=>nameKey(row.unit)).filter(Boolean));
+  const unitMismatch=needUnits.size>1 || stocks.some(row=>row.unit&&unit&&nameKey(row.unit)!==nameKey(unit));
+  const stock=stocks.length&&stocks.every(row=>quantity(row.stock)!==null)
+   ?stocks.reduce((sum,row)=>sum+Number(row.stock),0):null;
+  const purchaseNames=[name,material?.name,...stocks.map(row=>row.name),...(defaults.filter(matches))].filter(Boolean);
+  const purchase=purchaseNames.map(item=>sources.purchases?.[stockKey(item).replace(/[.#$/\[\]]/g,'_')]).find(Boolean);
+  const priced=positive(purchase?.unitPrice)?purchase:positive(material?.unitPrice)?material:null;
+  const price=positive(priced?.unitPrice)??positive(list[0]?.unitPrice??list[0]?.price);
+  const pack=positive(priced?.packQty);
+  const orderUnit=priced?.purchaseUnit||unit;
+  const orderUnitMismatch=orderUnit&&unit&&nameKey(orderUnit)!==nameKey(unit)&&!pack;
+  const amount=!unitMismatch&&!orderUnitMismatch&&need!==null&&stock!==null&&price!==null
+   ?Math.ceil(Math.max(0,need-stock)/(pack??1))*price:null;
+  return {name,role,need,stock,unit,price,orderUnit,amount,unitMismatch:unitMismatch||orderUnitMismatch};
+ });
+}
+function renderVenueMenus(section,group,groupIndex,year){
+ const venues=new Map();
+ group.rows.forEach(row=>{
+  if(!row.venue)return;
+  if(!venues.has(row.venue))venues.set(row.venue,new Map());
+  const menus=venues.get(row.venue);
+  if(!row.menu)return;
+  if(!menus.has(row.menu))menus.set(row.menu,[]);
+  menus.get(row.menu).push(row);
+ });
+ if(!venues.size)return;
+ const refresh=add(section,'button','メイン・発注センターの情報を更新');
+ refresh.onclick=()=>{linkStatus.textContent='読み込み中…';refreshLinkedData();};
+ const linkStatus=add(section,'p','会場と販売ネタを開くと、メイン・発注センターを読み込みます。');
+ linkStatus.className='muted';
+ linkStatus.setAttribute('role','status');
+ function showSource(){
+  if(!linkedData)return;
+  const missing=['events','inventory','master','usage','purchases'].some(key=>!Object.hasOwn(linkedData,key));
+  linkStatus.textContent=missing
+   ?'一部の連動データを取得できませんでした。取得できた項目を表示しています。'
+   :'メインの現在庫と、発注センターの材料・単価を表示します。在庫は全会場共通です。';
+ }
+ linkedPanels.push(showSource);
+ showSource();
+ venues.forEach((menus,venue)=>{
+  const venuePanel=add(section,'details');
+  venuePanel.className='neta-venue';
+  add(venuePanel,'summary',venue);
+  if(!menus.size){add(venuePanel,'p','下の発注・実績欄で販売ネタを登録してください。');return;}
+  const label=add(venuePanel,'label','メインアプリのイベント');
+  const selector=add(label,'select');
+  selector.className='event-select';
+  selector.setAttribute('aria-label',venue+'の連動イベント');
+  const eventNotice=add(venuePanel,'p');
+  eventNotice.className='muted';
+  const renderMenus=[];
+  let selected=null;
+  function showVenue(){
+   const options=availableEvents(year,groupIndex);
+   const saved=Object.hasOwn(group.links??{},venue)?group.links[venue]:undefined;
+   const suggested=options.filter(event=>nameKey(event.name).includes(nameKey(venue)));
+   selected=options.find(event=>event.key===saved)??(saved===undefined&&suggested.length===1?suggested[0]:null);
+   selector.replaceChildren();
+   add(selector,'option','イベントを選択').value='';
+   options.forEach(event=>{add(selector,'option',event.start+' '+event.name).value=event.key;});
+   selector.value=selected?.key??'';
+   selector.disabled=options.length===0;
+   eventNotice.textContent=selected?'連動中 '+selected.name:options.length?'必要数量を表示するには対象イベントを選択してください。':
+    linkedData?'対象期間のイベントを取得できませんでした。':'会場を開くとイベントを読み込みます。';
+   renderMenus.forEach(update=>update());
+  }
+  selector.onchange=()=>{
+   group.links={...group.links,[venue]:selector.value};
+   save();showVenue();
+  };
+  venuePanel.addEventListener('toggle',()=>{if(venuePanel.open&&!linkedData)refreshLinkedData();});
+  menus.forEach((rows,menu)=>{
+   const menuPanel=add(venuePanel,'details');
+   menuPanel.className='neta-menu';
+   add(menuPanel,'summary',menu);
+   const content=add(menuPanel,'div');
+   function showMenu(){
+    content.replaceChildren();
+    const materials=linkedMaterials(menu,selected,rows);
+    if(materials.some(row=>row.need===null))add(content,'p','未設定の必要数量は、対象イベントの買い物リストや発注センターの準備計画を確認してください。');
+    if(materials.some(row=>row.unitMismatch))add(content,'p','数量と仕入の単位が一致しない行は、金額を保留しています。');
+    ['主力材料','サブ材料','分類未設定'].forEach(role=>{
+     const matching=materials.filter(material=>material.role===role);
+     if(!matching.length&&role==='分類未設定')return;
+     add(content,'h4',role);
+     if(!matching.length){add(content,'p','登録なし');return;}
+     const wrapper=add(content,'div');
+     wrapper.className='scroll';
+     const body=table(wrapper,['材料','必要数量','現在庫','仕入単価','不足分の仕入見込']);
+     matching.forEach(row=>{
+      const tr=add(body,'tr');
+      const display=value=>value===null?'未確認':value.toLocaleString('ja-JP')+(row.unit?' '+row.unit:'');
+      [row.name,display(row.need),display(row.stock),row.price===null?'未登録':yen(row.price)+(row.orderUnit?' / '+row.orderUnit:''),
+       row.amount===null?'未算出':yen(row.amount)].forEach(value=>add(tr,'td',value));
+     });
+    });
+   }
+   renderMenus.push(showMenu);
+  });
+  linkedPanels.push(showVenue);
+  showVenue();
+ });
+}
 function renderCalendar(plan){
  const calendar=el('calendar');
  calendar.replaceChildren();
@@ -231,6 +453,7 @@ function render(){
  });
  const events=el('events');
  events.replaceChildren();
+ linkedPanels=[];
  plan.events.forEach((event,i)=>{
   const [title,period]=groups[i];
   const section=add(events,'section');
@@ -240,8 +463,12 @@ function render(){
   input(budgetLabel,title+'の確保済み予算',event.budget,'number',v=>{event.budget=v;totals();});
   const summary=add(section,'p');
   summary.setAttribute('aria-live','polite');
-  add(section,'p','数量は行ごとに発注単位をそろえて入力。販売数・追加発注は必要に応じて行を追加して記録してください。');
-  const wrapper=add(section,'div');
+  renderVenueMenus(section,event,i,season);
+  const manual=add(section,'details');
+  manual.className='manual-orders';
+  add(manual,'summary','発注・実績の入力');
+  add(manual,'p','数量は行ごとに発注単位をそろえて入力。販売数・追加発注は必要に応じて行を追加して記録してください。');
+  const wrapper=add(manual,'div');
   wrapper.className='scroll';
   const body=table(wrapper,[...fields.map(([,label])=>label),'見込額','操作']);
   const rowOutputs=[];
@@ -270,10 +497,10 @@ function render(){
    rowOutputs.push(add(add(tr,'td'),'output'));
    const remove=add(add(tr,'td'),'button','削除');
    remove.className='remove';
-   remove.onclick=()=>{if(confirm('この発注・仕入行を削除しますか？')){event.rows.splice(index,1);save();render();}};
+   remove.onclick=()=>{if(confirm('この発注・仕入行を削除しますか？')){event.rows.splice(index,1);save();render();el('events').children[i].querySelector('.manual-orders').open=true;}};
   });
   totals();
-  add(section,'button','ネタ・発注行を追加').onclick=()=>{event.rows.push(makeRow(i===1?'えびす神社':''));save();render();};
+  add(manual,'button','ネタ・発注行を追加').onclick=()=>{event.rows.push(makeRow(i===1?'えびす神社':''));save();render();el('events').children[i].querySelector('.manual-orders').open=true;};
   add(section,'h3','会場全体の申し送り');
   input(section,title+'の申し送り',event.note,'textarea',v=>event.note=v);
  });
