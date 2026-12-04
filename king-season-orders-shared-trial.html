@@ -21,7 +21,7 @@
 .neta-menu>summary{color:#23577f}.neta-menu h4{margin:14px 0 4px}.neta-menu table{min-width:760px;table-layout:fixed}.neta-menu th,.neta-menu td{font-size:13px;overflow-wrap:anywhere;white-space:normal}.neta-menu td:first-child{white-space:pre-line;width:18%}
 .event-select{display:block;max-width:100%;margin:5px 0 12px}
 @media print{button.calendar-day{display:flex}}
-</style>
+ .materialCompact{display:grid;gap:8px}.materialCompact article{border:1px solid #dce4ee;border-radius:9px;padding:10px;min-width:0}.materialCompact h5{font-size:15px;margin:0 0 5px}.materialCompact dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:8px 0}.materialCompact dt{font-size:12px;color:#455e75}.materialCompact dd{margin:2px 0;font-weight:600;overflow-wrap:anywhere}.materialCompact .money{font-size:17px;color:#23577f}.batchPreview{border:1px solid #b9cddb;border-radius:10px;padding:12px;margin:12px 0}.batchPreview li{margin:4px 0}@media(max-width:500px){.materialCompact dl{grid-template-columns:repeat(2,minmax(0,1fr))}} </style>
 <header><a id="back" href="king.html">← キングに戻る</a><h1>年末年始・えびす神社</h1></header>
 <main>
 <section id="storage">
@@ -31,7 +31,7 @@
 <button id="restore">バックアップを読み込む</button>
 <input id="file" type="file" accept=".json,application/json" hidden>
 <p class="muted">入力はこの端末のブラウザに自動保存します。別の端末で使うときや来季に備えるときは、バックアップを書き出してください。</p>
-<p id="status" role="status"></p><h3>👑 天下一統 共通マスター v1.5</h3><button id="sharedDirect">天下一統から直接読み込む</button> <button id="sharedImport">共通マスターを読み込む</button> <input id="sharedFile" type="file" accept=".json,application/json" hidden><p id="sharedStatus" role="status"></p><p class="muted">材料名・分類・単価を参照します。予定・発注実績は変更しません。</p>
+<p id="status" role="status"></p><h3>👑 天下一統 共通マスター v1.6</h3><button id="sharedDirect">天下一統から直接読み込む</button> <button id="sharedImport">共通マスターを読み込む</button> <input id="sharedFile" type="file" accept=".json,application/json" hidden><p id="sharedStatus" role="status"></p><p class="muted">材料名・分類・単価を参照します。予定・発注実績は変更しません。</p>
 </section>
 <section><h2>12月の手配・準備カレンダー</h2><div id="calendar"></div><h3 class="january-title">1月の営業・片付け予定</h3><p>1/1〜1/3は宝塚・姫路・安志で営業。営業期間全体の作業内容は12/31の欄にあります。</p><div class="scroll" id="schedule"></div></section>
 <div id="events"></div>
@@ -336,11 +336,19 @@ function linkedMaterials(menu,event,localRows,manualTarget){
    const cost=order!==null&&purchasePack&&lot%purchasePack===0?order/purchasePack*p:null;
    const referencePrice=sp&&sr.supplier&&String(sp.supplier||'')===String(sr.supplier)?quantity(sp.price):null;
    const priceText=p!==null?yen(p)+' / '+sp.pack+' '+u:referencePrice!==null?yen(referencePrice)+'（購入単位要確認）':'未登録・要確認';
-   return {name,role,need:n,stock:usable,unit:u,price:p,priceText,orderUnit:p!==null?sp.pack+' '+u:'',amount:cost,shortage,order,lot,unitMismatch:usable===null,basisText:sr.planMode==='minimum'?'最低確保数':useOwn?'天下一統の基準':fallbackOk?'既存発注センターの基準':'基準未設定'};
+   return {name,role,need:n,stock:usable,unit:u,price:p,priceText,orderUnit:p!==null?sp.pack+' '+u:'',amount:cost,shortage,order,lot,purchasePack,priceId:sr.priceId||'',supplier:sr.supplier||'',minimum:sr.planMode==='minimum',stockRef:stocks.length===1?stocks[0]:null,unitMismatch:usable===null,basisText:sr.planMode==='minimum'?'最低確保数':useOwn?'天下一統の基準':fallbackOk?'既存発注センターの基準':'基準未設定'};
   }
   return {name,role,need,stock,unit,price:null,orderUnit:'',amount:null,shortage:null,order:null,unitMismatch:unitMismatch||orderUnitMismatch};
  });
 }
+function materialCard(parent,row){
+ const card=add(parent,'article');add(card,'h5',row.name);if(row.basisText)add(card,'small',row.basisText);
+ const d=add(card,'dl');const fmt=v=>v==null?'未確認':v.toLocaleString('ja-JP')+(row.unit?' '+row.unit:'');
+ const vals=[['必要数量',fmt(row.need)],['現在庫',fmt(row.stock)],['不足数量',fmt(row.shortage)],['発注数量',fmt(row.order)+(row.order!=null&&row.lot>1?'（'+row.order/row.lot+'ロット）':'')],['仕入単価',row.priceText??'未登録・要確認'],['仕入見込',row.amount==null?'未算出':yen(row.amount)]];
+ vals.forEach(([k,v])=>{const box=add(d,'div');add(box,'dt',k);const dd=add(box,'dd',v);if(k==='仕入見込')dd.className='money';});
+}
+function materialIssues(row){const a=[];if(row.need==null)a.push('必要数量・基準');if(row.stock==null)a.push('在庫');if(row.order==null)a.push('発注数量・ロット');if(row.price==null)a.push('単価・購入単位');if(row.amount==null)a.push('金額');return a}
+function subtotalText(rows){return '算出済み '+yen(rows.reduce((sum,r)=>sum+(r.amount??0),0))+' ／ 金額未算出 '+rows.filter(r=>r.amount==null).length+'件';}
 function seasonalDisplayMenu(row){return menuKey(row.menu)==='いか袋'?'いか焼き':row.menu;}
 function renderVenueMenus(section,group,groupIndex,year){
  const venues=new Map();
@@ -356,6 +364,35 @@ function renderVenueMenus(section,group,groupIndex,year){
   menus.get(menu).push(row);
  });
  if(!venues.size)return;
+ const summaryPanel=add(section,'div');summaryPanel.className='batchPreview';
+ const snapshots=new Map();
+ function updateOverview(){
+  summaryPanel.replaceChildren();add(summaryPanel,'h3','会場別・全会場 発注試算');
+  add(summaryPanel,'p','会場別金額は共通在庫を各会場で参照する参考値。合計しません。一括試算はこの期間内だけの計算です。');
+  const missing=[];const pools=new Map();let readyMenus=0;let expected=0;
+  venues.forEach((menus,venue)=>{
+   expected+=menus.size;const records=[...snapshots.values()].filter(x=>x.venue===venue);const rows=records.flatMap(x=>x.materials);
+   add(summaryPanel,'p',venue+'：'+subtotalText(rows));
+   records.forEach(rec=>{if(rec.selected&&rec.target!=null)readyMenus++;else missing.push(venue+' / '+rec.menu+'：イベントまたは売上目標未設定');
+    rec.materials.forEach(row=>{const issues=materialIssues(row);if(issues.length)missing.push(venue+' / '+rec.menu+' / '+row.name+'：'+issues.join('・'));
+     if(!row.stockRef){return;}const key=row.stockRef;if(!pools.has(key))pools.set(key,[]);pools.get(key).push({row,rec});
+    });
+   });
+  });
+  add(summaryPanel,'p','目標確認済み '+readyMenus+' / '+expected+'ネタ');
+  const out=add(summaryPanel,'div');out.className='materialCompact';let total=0,computed=0,held=0;
+  for(const entries of pools.values()){
+   const first=entries[0].row;const compatible=entries.every(({row,rec})=>rec.selected&&rec.target!=null&&!row.minimum&&row.need!=null&&row.stock!=null&&row.stock===first.stock&&row.unit===first.unit&&row.lot===first.lot&&row.lot>0&&row.priceId===first.priceId&&row.supplier===first.supplier&&row.price===first.price&&row.purchasePack===first.purchasePack);
+   if(!compatible||readyMenus!==expected||missing.some(x=>x.includes('在庫')||x.includes('必要数量')||x.includes('イベントまたは'))){held++;continue}
+   const need=entries.reduce((sum,e)=>sum+e.row.need,0);const shortage=Math.max(0,need-first.stock);const order=Math.ceil(shortage/first.lot)*first.lot;const amount=first.price!=null&&first.purchasePack&&first.lot%first.purchasePack===0?order/first.purchasePack*first.price:null;
+   materialCard(out,{...first,name:first.name+'（'+entries.map(e=>e.rec.venue+'・'+e.rec.menu).join('、')+'）',need,shortage,order,amount});
+   if(amount!=null){total+=amount;computed++}else held++;
+  }
+  add(summaryPanel,'p','一括試算：算出済み '+yen(total)+'（'+computed+'材料）／ 保留 '+held+'在庫グループ。未照合材料は別途確認。');
+  if(!computed)add(summaryPanel,'p','全会場の目標・必要数量・在庫が確認できるまで一括発注を保留します。');
+  const details=add(summaryPanel,'details');add(details,'summary','未設定・要確認一覧 '+missing.length+'件');const ul=add(details,'ul');missing.forEach(x=>add(ul,'li',x));
+  add(summaryPanel,'p','試験値です。発注済み数量・期間外イベントの引当・次期間への持越しは未控除。本番発注には使用しないでください。');
+ }
  const refresh=add(section,'button','メイン・発注センターの情報を更新');
  refresh.onclick=()=>{linkStatus.textContent='読み込み中…';refreshLinkedData();};
  const linkStatus=add(section,'p','会場と販売ネタを開くと、メイン・発注センターを読み込みます。');
@@ -419,6 +456,8 @@ function renderVenueMenus(section,group,groupIndex,year){
     saveTarget.onclick=()=>{const v=targetInput.value;if(v===''||!targetInput.validity.valid||!/^\d+$/.test(v)||!Number.isSafeInteger(Number(v))){source.textContent='0以上の整数を入力してください。';return;}group.salesTargets={...group.salesTargets,[targetKey]:v};const ok=save();showMenu();if(!ok)add(content,'p','端末保存不可：今回の画面でのみ計算。バックアップを書き出してください。');};
     const clearTarget=add(content,'button','自動取得に戻す');clearTarget.onclick=()=>{if(group.salesTargets)delete group.salesTargets[targetKey];const ok=save();showMenu();if(!ok)add(content,'p','端末保存不可：再読込で以前の設定に戻る可能性があります。');};
     const materials=linkedMaterials(menu,selected,rows,manual);
+    snapshots.set(JSON.stringify([venue,menu]),{venue,menu,selected,target:manual===undefined?auto:quantity(manual),materials});updateOverview();
+    add(content,'p','ネタ別参考金額：'+subtotalText(materials));
     const bagRows=rows.filter(row=>menuKey(row.menu)==='いか袋');
     if(bagRows.length)add(content,'p','旧登録「いか袋」'+bagRows.length+'行は、いか焼きのサブ材料として表示。元の発注・実績行は保持しています。袋の規格が不明な場合は計算保留。');
     if(shared&&!shared.recipes.some(r=>menuKey(r.name)===menuKey(menu)))add(content,'p','天下一統の共通マスターにこのネタは未登録です。従来の連動情報を表示します。');
@@ -430,15 +469,7 @@ function renderVenueMenus(section,group,groupIndex,year){
      if(!matching.length&&role==='分類未設定')return;
      add(content,'h4',role);
      if(!matching.length){add(content,'p','登録なし');return;}
-     const wrapper=add(content,'div');
-     wrapper.className='scroll';
-     const body=table(wrapper,['材料','必要数量','現在庫','不足数量','発注数量','仕入単価（購入単位）','不足分の仕入見込']);
-     matching.forEach(row=>{
-      const tr=add(body,'tr');
-      const display=value=>value===null?'未確認':value.toLocaleString('ja-JP')+(row.unit?' '+row.unit:'');
-      [row.name+(row.basisText?'\n'+row.basisText:''),display(row.need),display(row.stock),display(row.shortage??null),(row.order!==null&&row.order!==undefined&&row.lot>1?display(row.order)+'（'+(row.order/row.lot)+'ロット）':display(row.order??null)),row.priceText??(row.price===null?'未登録・単位要確認':yen(row.price)+(row.orderUnit?' / '+row.orderUnit:'')),
-       row.amount===null?'未算出':yen(row.amount)].forEach(value=>add(tr,'td',value));
-     });
+     const wrapper=add(content,'div');wrapper.className='materialCompact';matching.forEach(row=>materialCard(wrapper,row));
     });
    }
    renderMenus.push(showMenu);
@@ -446,6 +477,7 @@ function renderVenueMenus(section,group,groupIndex,year){
   linkedPanels.push(showVenue);
   showVenue();
  });
+ updateOverview();
 }
 function renderCalendar(plan){
  const calendar=el('calendar');
