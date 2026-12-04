@@ -14,6 +14,8 @@
 .calendar-day.done{border-color:#569071}
 .day-detail{padding:12px;margin-top:12px;border-radius:8px;background:#eef3f9}
 .day-detail h3{margin-top:0}.january-title{margin-top:22px}
+.day-detail label.edit-field{display:block;margin:10px 0}
+.edit-field input,.edit-field textarea{display:block;width:100%;margin-top:4px}
 @media print{button.calendar-day{display:flex}}
 </style>
 <header><a id="back" href="king.html">← キングに戻る</a><h1>年末年始・えびす神社</h1></header>
@@ -90,11 +92,17 @@ let season = base;
 let selectedDay=4;
 const validNumber = v => v === '' || (typeof v === 'string' && /^\d+(\.\d+)?$/.test(v) && Number.isFinite(Number(v)));
 const validText = v => typeof v === 'string';
+function validDayEdits(edits){
+ return edits===undefined || (edits && typeof edits==='object' && !Array.isArray(edits) &&
+ Object.entries(edits).every(([day,entry])=>/^(?:[4-9]|[12]\d|3[01])$/.test(day) &&
+ entry && validText(entry.title) && validText(entry.task) && typeof entry.done==='boolean'));
+}
 function valid(value) {
  return value && typeof value === 'object' && Object.keys(value).length > 0 &&
  Object.entries(value).every(([year,plan])=>/^20\d{2}$/.test(year) && plan &&
  Array.isArray(plan.tasks) && plan.tasks.length===dates.length &&
  plan.tasks.every(t=>t && validText(t.task) && typeof t.done==='boolean') &&
+ validDayEdits(plan.decemberEdits) &&
  Array.isArray(plan.events) && plan.events.length===groups.length &&
  plan.events.every(e=>e && validNumber(e.budget) && validText(e.note) && Array.isArray(e.rows) &&
  e.rows.every(row=>row && fields.every(([name,,type])=>type==='number' ? validNumber(row[name]) :
@@ -102,8 +110,8 @@ function valid(value) {
 }
 function message(text){el('status').textContent=text;}
 function save(){
- try{localStorage.setItem(key,JSON.stringify(data));message('この端末に保存しました。');}
- catch{message('端末に保存できませんでした。バックアップを書き出してください。');}
+ try{localStorage.setItem(key,JSON.stringify(data));message('この端末に保存しました。');return true;}
+ catch{message('端末に保存できませんでした。バックアップを書き出してください。');return false;}
 }
 try{
  const raw=localStorage.getItem(key);
@@ -133,8 +141,9 @@ function input(parent,label,value,type,update){
  else node.value=value;
  node.addEventListener('input',()=>{
   if(type==='number' && (!node.validity.valid || !validNumber(node.value)))return;
-  update(type==='checkbox'?node.checked:node.value);
-  save();
+  const afterSave=update(type==='checkbox'?node.checked:node.value);
+  const saved=save();
+  if(typeof afterSave==='function')afterSave(saved);
  });
  return node;
 }
@@ -143,7 +152,7 @@ function estimate(row){return row.qty!=='' && row.price!=='' ? Number(row.qty)*N
 function renderCalendar(plan){
  const calendar=el('calendar');
  calendar.replaceChildren();
- add(calendar,'p',season+'年12月4日〜31日。日付を押すと作業内容と完了チェックが開きます。');
+ add(calendar,'p',season+'年12月4日〜31日。日付を押すと、その日だけの予定名・作業内容・完了チェックを編集できます。');
  const grid=add(calendar,'div');
  grid.className='calendar';
  const weekdays=['日','月','火','水','木','金','土'];
@@ -158,33 +167,47 @@ function renderCalendar(plan){
   add(button,'strong',String(day));
   button.disabled=index===-1;
   if(button.disabled)continue;
-  const task=plan.tasks[index];
-  const short=december[index][2];
-  const summary=add(button,'span',short);
+  const summary=add(button,'span');
+  const read=()=>plan.decemberEdits?.[day] ?? {title:december[index][2],...plan.tasks[index]};
   function mark(){
-   summary.textContent=(task.done?'✓ ':'')+short;
-   button.classList.toggle('done',task.done);
+   const {title,done}=read();
+   summary.textContent=(done?'✓ ':'')+title;
+   button.classList.toggle('done',done);
+   button.setAttribute('aria-label',('12月'+day+'日 '+title).trim());
   }
   mark();
-  button.setAttribute('aria-label','12月'+day+'日 '+short);
-  buttons.push({day,index,button,mark});
-  button.onclick=()=>{selectedDay=day;showDay();};
+  buttons.push({day,button,mark,read});
+  button.onclick=()=>{
+   selectedDay=day;
+   showDay();
+   detail.scrollIntoView({block:'nearest'});
+  };
  }
  const detail=add(calendar,'div');
  detail.className='day-detail';
  function showDay(){
-  const {index}=buttons.find(entry=>entry.day===selectedDay);
+  const {day,mark,read}=buttons.find(entry=>entry.day===selectedDay);
   buttons.forEach(({day,button})=>button.setAttribute('aria-pressed',String(day===selectedDay)));
   detail.replaceChildren();
-  const task=plan.tasks[index];
-  add(detail,'h3','12月'+selectedDay+'日（'+weekdays[(offset+selectedDay-1)%7]+'）');
-  add(detail,'p','作業期間 '+dates[index][0]);
-  input(detail,'作業内容 '+dates[index][0],task.task,'textarea',v=>task.task=v);
+  const task=read();
+  add(detail,'h3','12月'+day+'日（'+weekdays[(offset+day-1)%7]+'）の予定を編集');
+  const titleLabel=add(detail,'label','カレンダーに表示する予定名');
+  titleLabel.className='edit-field';
+  input(titleLabel,'カレンダーに表示する予定名',task.title,'text',v=>updateDay('title',v));
+  const taskLabel=add(detail,'label','作業内容');
+  taskLabel.className='edit-field';
+  input(taskLabel,'作業内容',task.task,'textarea',v=>updateDay('task',v));
   const label=add(detail,'label','作業完了 ');
-  input(label,dates[index][0]+'の作業完了',task.done,'checkbox',v=>{
-   task.done=v;
-   buttons.filter(entry=>entry.index===index).forEach(entry=>entry.mark());
-  });
+  input(label,'12月'+day+'日の作業完了',task.done,'checkbox',v=>updateDay('done',v));
+  const status=add(detail,'p','変更はこの端末に自動保存します。');
+  status.className='muted';
+  status.setAttribute('role','status');
+  function updateDay(field,value){
+   plan.decemberEdits ??= {};
+   plan.decemberEdits[day]={...read(),[field]:value};
+   mark();
+   return saved=>{status.textContent=saved?'この日の予定を保存しました。':'保存できませんでした。バックアップを書き出してください。';};
+  }
  }
  showDay();
 }
