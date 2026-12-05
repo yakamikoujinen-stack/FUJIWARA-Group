@@ -21,19 +21,20 @@
 .neta-menu>summary{color:#23577f}.neta-menu h4{margin:14px 0 4px}.neta-menu table{min-width:760px;table-layout:fixed}.neta-menu th,.neta-menu td{font-size:13px;overflow-wrap:anywhere;white-space:normal}.neta-menu td:first-child{white-space:pre-line;width:18%}
 .event-select{display:block;max-width:100%;margin:5px 0 12px}
 @media print{button.calendar-day{display:flex}}
- .materialCompact{display:grid;gap:8px}.materialCompact article{border:1px solid #dce4ee;border-radius:9px;padding:10px;min-width:0}.materialCompact h5{font-size:15px;margin:0 0 5px}.materialCompact dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:8px 0}.materialCompact dt{font-size:12px;color:#455e75}.materialCompact dd{margin:2px 0;font-weight:600;overflow-wrap:anywhere}.materialCompact .money{font-size:17px;color:#23577f}.batchPreview{border:1px solid #b9cddb;border-radius:10px;padding:12px;margin:12px 0}.batchPreview li{margin:4px 0}@media(max-width:500px){.materialCompact dl{grid-template-columns:repeat(2,minmax(0,1fr))}}  .calendarOverlay{display:grid;gap:3px;margin-top:4px}.calendarOverlay span{display:block;font-size:11px;line-height:1.3;overflow-wrap:anywhere}.calendarOverlay .orderBadge{color:#a34412}.calendarOverlay .deliveryBadge{color:#166b58}.calendarProcurement{border-left:3px solid #b8cddd;padding-left:8px;font-size:14px} </style>
+ .materialCompact{display:grid;gap:8px}.materialCompact article{border:1px solid #dce4ee;border-radius:9px;padding:10px;min-width:0}.materialCompact h5{font-size:15px;margin:0 0 5px}.materialCompact dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:8px 0}.materialCompact dt{font-size:12px;color:#455e75}.materialCompact dd{margin:2px 0;font-weight:600;overflow-wrap:anywhere}.materialCompact .money{font-size:17px;color:#23577f}.batchPreview{border:1px solid #b9cddb;border-radius:10px;padding:12px;margin:12px 0}.batchPreview li{margin:4px 0}@media(max-width:500px){.materialCompact dl{grid-template-columns:repeat(2,minmax(0,1fr))}}  .calendarOverlay{display:grid;gap:3px;margin-top:4px}.calendarOverlay span{display:block;font-size:11px;line-height:1.3;overflow-wrap:anywhere}.calendarOverlay .orderBadge{color:#a34412}.calendarOverlay .deliveryBadge{color:#166b58}.calendarProcurement{border-left:3px solid #b8cddd;padding-left:8px;font-size:14px} .quickNav{position:sticky;top:0;z-index:20;background:#f2f5fa;padding:8px;border:1px solid #dce4ee;border-radius:10px;display:flex;flex-wrap:wrap;gap:6px}.quickNav button{font-size:14px;padding:9px}.quickNav select{max-width:100%;font-size:14px}[data-jump]{scroll-margin-top:145px}@media print{.quickNav{display:none}}</style>
 <header><a id="back" href="king.html">← キングに戻る</a><h1>年末年始・えびす神社</h1></header>
 <main>
-<section id="storage">
+<nav class="quickNav" aria-label="社長用移動メニュー"><select id="quickPeriod" aria-label="対象期間"><option value="0">年末年始</option><option value="1">えびす神社</option></select><button data-go="calendar">準備カレンダー</button><button data-go="funding">必要資金</button><button data-go="overview">会場別予算</button><button data-go="targets">売上目標</button><button data-go="suppliers">仕入先別発注</button><button data-go="compare">予算・実績</button><button data-go="manual">発注・実績入力</button><button data-go="storage">共通マスター</button></nav>
+<section id="storage" data-jump="storage">
 <label>シーズン <select id="season"></select></label>
 <button id="newSeason">次のシーズンを作成</button>
 <button id="download">バックアップを書き出す</button>
 <button id="restore">バックアップを読み込む</button>
 <input id="file" type="file" accept=".json,application/json" hidden>
 <p class="muted">入力はこの端末のブラウザに自動保存します。別の端末で使うときや来季に備えるときは、バックアップを書き出してください。</p>
-<p id="status" role="status"></p><h3>👑 天下一統 共通マスター v2.5</h3><button id="sharedDirect">天下一統から直接読み込む</button> <button id="sharedImport">共通マスターを読み込む</button> <input id="sharedFile" type="file" accept=".json,application/json" hidden><p id="sharedStatus" role="status"></p><p class="muted">材料名・分類・単価を参照します。予定・発注実績は変更しません。</p>
+<p id="status" role="status"></p><h3>👑 天下一統 共通マスター v2.6</h3><button id="sharedDirect">天下一統から直接読み込む</button> <button id="sharedImport">共通マスターを読み込む</button> <input id="sharedFile" type="file" accept=".json,application/json" hidden><p id="sharedStatus" role="status"></p><p class="muted">材料名・分類・単価を参照します。予定・発注実績は変更しません。</p>
 </section>
-<section><h2>12月の手配・準備カレンダー</h2><div id="calendar"></div><h3 class="january-title">1月の営業・片付け予定</h3><p>1/1〜1/3は宝塚・姫路・安志で営業。営業期間全体の作業内容は12/31の欄にあります。</p><div class="scroll" id="schedule"></div></section>
+<section data-jump="calendar"><h2>12月の手配・準備カレンダー</h2><div id="calendar"></div><h3 class="january-title">1月の営業・片付け予定</h3><p>1/1〜1/3は宝塚・姫路・安志で営業。営業期間全体の作業内容は12/31の欄にあります。</p><div class="scroll" id="schedule"></div></section>
 <div id="events"></div>
 </main>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js" defer></script>
@@ -385,7 +386,7 @@ function seasonalSchedule(start,x){
 }
 function seasonalDisplayMenu(row){return menuKey(row.menu)==='いか袋'?'いか焼き':row.menu;}
 function renderFundingPanel(section,group,groupIndex,year){
- const panel=add(section,'div');panel.className='batchPreview';add(panel,'h3','イベント開始までの必要予算・資金管理（試験）');
+ const panel=add(section,'div');panel.className='batchPreview';panel.dataset.jump='funding';add(panel,'h3','イベント開始までの必要予算・資金管理（試験）');
  add(panel,'p','全会場一括の材料費が確定するまで総必要額は保留します。手入力の予定費用は材料費と重複させないでください。金額は税込。空欄は未確認、不要なら0円。');
  const autoLine=add(panel,'p','材料費を取得中…');const result=add(panel,'div');const form=add(panel,'details');add(form,'summary','材料以外の予算・支払予定日を設定');
  const categories=['場所代','労務費','燃料・交通費','設備・備品','その他'];
@@ -437,10 +438,10 @@ function renderVenueMenus(section,group,groupIndex,year,funding){
   menus.get(menu).push(row);
  });
  if(!venues.size)return;
- const summaryPanel=add(section,'div');summaryPanel.className='batchPreview';
+ const summaryPanel=add(section,'div');summaryPanel.className='batchPreview';summaryPanel.dataset.jump='overview';
  const snapshots=new Map();
  const openSuppliers=new Set();let scheduleFilter='0',scheduleOpen=false;
- const targetPanel=add(section,'details');targetPanel.className='batchPreview';add(targetPanel,'summary','会場別 売上目標の一括設定');const targetBody=add(targetPanel,'div');
+ const targetPanel=add(section,'details');targetPanel.className='batchPreview';targetPanel.dataset.jump='targets';add(targetPanel,'summary','会場別 売上目標の一括設定');const targetBody=add(targetPanel,'div');
  function drawTargets(){if(targetBody.dataset.dirty==='1')return;targetBody.replaceChildren();const edits=[];const options=availableEvents(year,groupIndex);
  venues.forEach((menus,venue)=>{add(targetBody,'h4',venue);const saved=group.links?.[venue];const suggestions=options.filter(e=>nameKey(e.name).includes(nameKey(venue)));const event=options.find(e=>e.key===saved)??(saved===undefined&&suggestions.length===1?suggestions[0]:null);
  const sel=add(targetBody,'select');add(sel,'option','イベントを選択').value='';options.forEach(e=>add(sel,'option',e.start+' '+e.name).value=e.key);sel.value=event?.key??'';
@@ -505,7 +506,7 @@ function renderVenueMenus(section,group,groupIndex,year,funding){
  }
  scheduleRows.sort((a,b)=>(a.due||'9999').localeCompare(b.due||'9999'));
  const dashboard=add(summaryPanel,'div');dashboard.className='batchPreview';
- add(dashboard,'h3','社長用・会場別予算と手配状況 v2.5');
+ add(dashboard,'h3','社長用・会場別予算と手配状況 v2.6');
  add(dashboard,'p','会場別金額は参考値です。共通在庫の二重差引を防ぐため、会場別金額を合算して発注しないでください。全会場一括の確定条件は従来通りです。');
  const byVenue=new Map();
  for(const rec of snapshots.values()){if(!byVenue.has(rec.venue))byVenue.set(rec.venue,[]);byVenue.get(rec.venue).push(rec)}
@@ -516,7 +517,7 @@ function renderVenueMenus(section,group,groupIndex,year,funding){
  add(dashboard,'p',fundingReady?yen(total):'未確定 ／ 安全に算出済み '+yen(total));
  const statusCounts=['未手配','発注済','一部入荷','入荷済'];add(dashboard,'p',statusCounts.map(k=>k+' '+scheduleRows.filter(z=>z.status===k).length+'件').join(' ／ ')+' ／ 未確認 '+scheduleRows.filter(z=>!statusCounts.includes(z.status)).length+'件');
  add(dashboard,'p','数量記録は試験台帳です。発注済み金額・未払金・納品後在庫の反映は未確認のため、残り必要資金から自動控除しません。');
- const compare=add(dashboard,'details');add(compare,'summary','予算・実績比較（手入力済み支払のみ）');
+ const compare=add(dashboard,'details');compare.dataset.jump='compare';add(compare,'summary','予算・実績比較（手入力済み支払のみ）');
  const actual=group.rows.map(x=>quantity(x.paid));const paid=actual.reduce((a,x)=>a+(x??0),0);const missingPaid=actual.filter(x=>x===null).length;
  add(compare,'p','既存手入力支払合計 '+yen(paid)+' ／ 支払未入力 '+missingPaid+'行');
  add(compare,'p','材料費とその他経費の区分・支払完了・お金管理との照合が未確認のため、予算差額は保留します。');
@@ -552,7 +553,7 @@ function renderVenueMenus(section,group,groupIndex,year,funding){
  }}
  }
  filter.onchange=()=>{scheduleFilter=filter.value;drawSchedule()};drawSchedule();
- const suppliers=add(summaryPanel,'details');add(suppliers,'summary','仕入先別の発注試算・手配状況');const names=[...new Set([...supplierRows.map(r=>r.supplier),...group.rows.map(r=>r.supplier||'仕入先未設定')])];names.forEach(name=>{add(suppliers,'h4',name||'仕入先未設定');const calc=supplierRows.filter(r=>r.supplier===name);add(suppliers,'p',calc.length?'一括試算 '+yen(calc.reduce((n,r)=>n+r.amount,0)):'一括試算 未確定');calc.forEach(r=>add(suppliers,'p',r.name+'：'+r.order+' '+r.unit+' ／ '+yen(r.amount)));group.rows.filter(r=>(r.supplier||'仕入先未設定')===name).forEach(r=>{const d=add(suppliers,'div');d.className='batchPreview';add(d,'strong',r.venue+' / '+r.item);add(d,'p','発注・予約期限：'+(r.due||'未設定')+' ／ 納品・引取：'+(r.delivery||'未設定'));add(d,'p','手配状況：'+r.status+' ／ 実発注数：'+(r.ordered||'未入力')+' '+r.unit);});});add(suppliers,'p','日付・手配状況は下の「発注・実績の入力」で編集できます。自動算出とは別の記録です。');
+ const suppliers=add(summaryPanel,'details');suppliers.dataset.jump='suppliers';add(suppliers,'summary','仕入先別の発注試算・手配状況');const names=[...new Set([...supplierRows.map(r=>r.supplier),...group.rows.map(r=>r.supplier||'仕入先未設定')])];names.forEach(name=>{add(suppliers,'h4',name||'仕入先未設定');const calc=supplierRows.filter(r=>r.supplier===name);add(suppliers,'p',calc.length?'一括試算 '+yen(calc.reduce((n,r)=>n+r.amount,0)):'一括試算 未確定');calc.forEach(r=>add(suppliers,'p',r.name+'：'+r.order+' '+r.unit+' ／ '+yen(r.amount)));group.rows.filter(r=>(r.supplier||'仕入先未設定')===name).forEach(r=>{const d=add(suppliers,'div');d.className='batchPreview';add(d,'strong',r.venue+' / '+r.item);add(d,'p','発注・予約期限：'+(r.due||'未設定')+' ／ 納品・引取：'+(r.delivery||'未設定'));add(d,'p','手配状況：'+r.status+' ／ 実発注数：'+(r.ordered||'未入力')+' '+r.unit);});});add(suppliers,'p','日付・手配状況は下の「発注・実績の入力」で編集できます。自動算出とは別の記録です。');
  add(summaryPanel,'p','試験値です。実発注・納品記録の追加発注参考は会場別のみ。一括試算・予算への控除、他会場引当、在庫更新、お金管理連動は未対応。本番発注には使用しないでください。');
  }
  const refresh=add(section,'button','メイン・発注センターの情報を更新');
@@ -756,7 +757,7 @@ function render(){
  linkedPanels=[];
  plan.events.forEach((event,i)=>{
   const [title,period]=groups[i];
-  const section=add(events,'section');
+  const section=add(events,'section');section.dataset.period=String(i);
   add(section,'h2',title+'｜'+period);
   if(i===1)add(section,'p','販売ネタは確認後に入力してください。');
   const budgetLabel=add(section,'label','確保済み予算（円） ');
@@ -766,7 +767,7 @@ function render(){
   const funding=renderFundingPanel(section,event,i,season);
   renderVenueMenus(section,event,i,season,funding);
   const manual=add(section,'details');
-  manual.className='manual-orders';
+  manual.className='manual-orders';manual.dataset.jump='manual';
   add(manual,'summary','発注・実績の入力');
   add(manual,'p','数量は行ごとに発注単位をそろえて入力。販売数・追加発注は必要に応じて行を追加して記録してください。');
   const wrapper=add(manual,'div');
@@ -834,6 +835,7 @@ el('file').onchange=async event=>{
   data={...data,...imported};season=Object.keys(imported).sort().at(-1);save();render();
  }catch{message('KINGのバックアップを読み込めませんでした。');}
 };
+document.querySelector('.quickNav').addEventListener('click',e=>{const b=e.target.closest('button[data-go]');if(!b)return;const k=b.dataset.go;const root=['calendar','storage'].includes(k)?document:document.querySelector('[data-period="'+el('quickPeriod').value+'"]');const target=root?.querySelector('[data-jump="'+k+'"]');if(!target){alert('対象の情報はまだ表示されていません。読み込み完了後に再度押してください。');return;}if(target.tagName==='DETAILS')target.open=true;target.scrollIntoView({block:'start',behavior:'smooth'});});
 render();
 refreshLinkedData();
 </script>
