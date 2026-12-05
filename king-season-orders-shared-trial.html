@@ -32,7 +32,7 @@
 <button id="restore">バックアップを読み込む</button>
 <input id="file" type="file" accept=".json,application/json" hidden>
 <p class="muted">入力はこの端末のブラウザに自動保存します。別の端末で使うときや来季に備えるときは、バックアップを書き出してください。</p>
-<p id="status" role="status"></p><h3>👑 天下一統 共通マスター v2.6</h3><button id="sharedDirect">天下一統から直接読み込む</button> <button id="sharedImport">共通マスターを読み込む</button> <input id="sharedFile" type="file" accept=".json,application/json" hidden><p id="sharedStatus" role="status"></p><p class="muted">材料名・分類・単価を参照します。予定・発注実績は変更しません。</p>
+<p id="status" role="status"></p><h3>👑 天下一統 共通マスター v2.7</h3><button id="sharedDirect">天下一統から直接読み込む</button> <button id="sharedImport">共通マスターを読み込む</button> <input id="sharedFile" type="file" accept=".json,application/json" hidden><p id="sharedStatus" role="status"></p><p class="muted">材料名・分類・単価を参照します。予定・発注実績は変更しません。</p>
 </section>
 <section data-jump="calendar"><h2>12月の手配・準備カレンダー</h2><div id="calendar"></div><h3 class="january-title">1月の営業・片付け予定</h3><p>1/1〜1/3は宝塚・姫路・安志で営業。営業期間全体の作業内容は12/31の欄にあります。</p><div class="scroll" id="schedule"></div></section>
 <div id="events"></div>
@@ -385,7 +385,18 @@ function seasonalSchedule(start,x){
  return {order,delivery,time};
 }
 function seasonalDisplayMenu(row){return menuKey(row.menu)==='いか袋'?'いか焼き':row.menu;}
-function renderFundingPanel(section,group,groupIndex,year){
+function renderActual27(section,group){
+ const panel=add(section,'div');panel.className='batchPreview';panel.dataset.jump='compare';
+ add(panel,'h3','予算・実績・改善記録 v2.7（試験）');
+ add(panel,'p','お金管理との連動前の独立した試験記録です。既存の支払入力は加算しません。実際の支出を費目別に集計し、確認済みの合計だけを入力してください。');
+ const cats=['材料費','場所代','労務費','燃料・交通費','設備・備品','その他'];
+ const out=add(panel,'div'),form=add(panel,'details');add(form,'summary','実績・超過理由・改善策を入力');
+ const fields=cats.map(name=>{const c=add(form,'div');c.className='batchPreview';add(c,'strong',name);const amount=add(add(c,'label','実績額（円） '),'input');amount.type='number';amount.min='0';amount.step='1';amount.value=group.actualReview27?.[name]?.amount??'';const reason=add(c,'textarea');reason.placeholder='差額の原因（追加購入・廃棄など）';reason.value=group.actualReview27?.[name]?.reason??'';const action=add(c,'textarea');action.placeholder='次回の改善策';action.value=group.actualReview27?.[name]?.action??'';return {name,amount,reason,action};});
+ let material=null;
+ function draw(){out.replaceChildren();const body=table(out,['費目','予算','実績','差額（実績−予算）']);let p=0,a=0,ready=true;for(const name of cats){const b=name==='材料費'?material:quantity(group.fundingPlan?.[name]?.amount);const v=quantity(group.actualReview27?.[name]?.amount);const tr=add(body,'tr');[name,b===null?'未確定':yen(b),v===null?'未入力':yen(v),b===null||v===null?'保留':(v>b?'+':'')+yen(v-b)].forEach(x=>add(tr,'td',x));if(b===null||v===null)ready=false;p+=b??0;a+=v??0;}add(out,'p','入力済み実績合計：'+yen(a));add(out,'h4','総予算との差額：'+(ready?(a>p?'+':'')+yen(a-p):'未確定'));add(out,'p','プラスは予算超過。空欄は未確認、支出なしは0円。実績入力は必要資金から自動控除しません。');}
+ add(form,'button','実績・改善策を保存').onclick=()=>{if(fields.some(f=>!f.amount.validity.valid||f.amount.value!==''&&(!/^\\d+$/.test(f.amount.value)||!Number.isSafeInteger(Number(f.amount.value))))){alert('金額を確認してください');return}const old=group.actualReview27;group.actualReview27=Object.fromEntries(fields.map(f=>[f.name,{amount:f.amount.value,reason:f.reason.value,action:f.action.value}]));if(!save()){group.actualReview27=old;alert('保存失敗');return}draw();};draw();return {update(v){material=v;draw()},draw};
+}
+function renderFundingPanel(section,group,groupIndex,year,review){
  const panel=add(section,'div');panel.className='batchPreview';panel.dataset.jump='funding';add(panel,'h3','イベント開始までの必要予算・資金管理（試験）');
  add(panel,'p','全会場一括の材料費が確定するまで総必要額は保留します。手入力の予定費用は材料費と重複させないでください。金額は税込。空欄は未確認、不要なら0円。');
  const autoLine=add(panel,'p','材料費を取得中…');const result=add(panel,'div');const form=add(panel,'details');add(form,'summary','材料以外の予算・支払予定日を設定');
@@ -420,9 +431,9 @@ function renderFundingPanel(section,group,groupIndex,year){
  add(form,'button','予算・支払予定を保存').onclick=()=>{const inputs=[funds,...entries.map(e=>e.amount)];if(inputs.some(i=>!i.validity.valid||i.value!==''&&(!/^\d+$/.test(i.value)||!Number.isSafeInteger(Number(i.value))))){alert('金額は0以上の整数で入力してください');return}
  const old={budget:group.budget,fundingPlan:group.fundingPlan,materialPaymentDate:group.materialPaymentDate};
  group.budget=funds.value;group.fundingPlan=Object.fromEntries(entries.map(e=>[e.name,{amount:e.amount.value,date:e.date.value}]));group.materialPaymentDate=paymentDate.value;
- if(!save()){Object.assign(group,old);alert('保存失敗。変更を取り消しました。');return}draw();};
+ if(!save()){Object.assign(group,old);alert('保存失敗。変更を取り消しました。');return}draw();review?.draw();};
  draw();
- return {update(total,partial,pending){materialTotal=total;materialPartial=partial;materialPending=pending;autoLine.textContent=total===null?'材料費：未確定（会場別参考額は合算しません）':'材料費：'+yen(total);draw()},draw};
+ return {update(total,partial,pending){materialTotal=total;materialPartial=partial;materialPending=pending;review?.update(total);autoLine.textContent=total===null?'材料費：未確定（会場別参考額は合算しません）':'材料費：'+yen(total);draw()},draw};
 }
 function renderVenueMenus(section,group,groupIndex,year,funding){
  const venues=new Map();
@@ -506,7 +517,7 @@ function renderVenueMenus(section,group,groupIndex,year,funding){
  }
  scheduleRows.sort((a,b)=>(a.due||'9999').localeCompare(b.due||'9999'));
  const dashboard=add(summaryPanel,'div');dashboard.className='batchPreview';
- add(dashboard,'h3','社長用・会場別予算と手配状況 v2.6');
+ add(dashboard,'h3','社長用・会場別予算と手配状況 v2.7');
  add(dashboard,'p','会場別金額は参考値です。共通在庫の二重差引を防ぐため、会場別金額を合算して発注しないでください。全会場一括の確定条件は従来通りです。');
  const byVenue=new Map();
  for(const rec of snapshots.values()){if(!byVenue.has(rec.venue))byVenue.set(rec.venue,[]);byVenue.get(rec.venue).push(rec)}
@@ -517,7 +528,7 @@ function renderVenueMenus(section,group,groupIndex,year,funding){
  add(dashboard,'p',fundingReady?yen(total):'未確定 ／ 安全に算出済み '+yen(total));
  const statusCounts=['未手配','発注済','一部入荷','入荷済'];add(dashboard,'p',statusCounts.map(k=>k+' '+scheduleRows.filter(z=>z.status===k).length+'件').join(' ／ ')+' ／ 未確認 '+scheduleRows.filter(z=>!statusCounts.includes(z.status)).length+'件');
  add(dashboard,'p','数量記録は試験台帳です。発注済み金額・未払金・納品後在庫の反映は未確認のため、残り必要資金から自動控除しません。');
- const compare=add(dashboard,'details');compare.dataset.jump='compare';add(compare,'summary','予算・実績比較（手入力済み支払のみ）');
+ const compare=add(dashboard,'details');compare.dataset.jump='legacyCompare';add(compare,'summary','予算・実績比較（手入力済み支払のみ）');
  const actual=group.rows.map(x=>quantity(x.paid));const paid=actual.reduce((a,x)=>a+(x??0),0);const missingPaid=actual.filter(x=>x===null).length;
  add(compare,'p','既存手入力支払合計 '+yen(paid)+' ／ 支払未入力 '+missingPaid+'行');
  add(compare,'p','材料費とその他経費の区分・支払完了・お金管理との照合が未確認のため、予算差額は保留します。');
@@ -764,7 +775,8 @@ function render(){
   input(budgetLabel,title+'の確保済み予算',event.budget,'number',v=>{event.budget=v;totals();funding.draw();});
   const summary=add(section,'p');
   summary.setAttribute('aria-live','polite');
-  const funding=renderFundingPanel(section,event,i,season);
+  const review=renderActual27(section,event);
+  const funding=renderFundingPanel(section,event,i,season,review);
   renderVenueMenus(section,event,i,season,funding);
   const manual=add(section,'details');
   manual.className='manual-orders';manual.dataset.jump='manual';
