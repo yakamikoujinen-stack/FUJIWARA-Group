@@ -31,7 +31,7 @@
 <button id="restore">バックアップを読み込む</button>
 <input id="file" type="file" accept=".json,application/json" hidden>
 <p class="muted">入力はこの端末のブラウザに自動保存します。別の端末で使うときや来季に備えるときは、バックアップを書き出してください。</p>
-<p id="status" role="status"></p><h3>👑 天下一統 共通マスター v2.1</h3><button id="sharedDirect">天下一統から直接読み込む</button> <button id="sharedImport">共通マスターを読み込む</button> <input id="sharedFile" type="file" accept=".json,application/json" hidden><p id="sharedStatus" role="status"></p><p class="muted">材料名・分類・単価を参照します。予定・発注実績は変更しません。</p>
+<p id="status" role="status"></p><h3>👑 天下一統 共通マスター v2.2</h3><button id="sharedDirect">天下一統から直接読み込む</button> <button id="sharedImport">共通マスターを読み込む</button> <input id="sharedFile" type="file" accept=".json,application/json" hidden><p id="sharedStatus" role="status"></p><p class="muted">材料名・分類・単価を参照します。予定・発注実績は変更しません。</p>
 </section>
 <section><h2>12月の手配・準備カレンダー</h2><div id="calendar"></div><h3 class="january-title">1月の営業・片付け予定</h3><p>1/1〜1/3は宝塚・姫路・安志で営業。営業期間全体の作業内容は12/31の欄にあります。</p><div class="scroll" id="schedule"></div></section>
 <div id="events"></div>
@@ -342,6 +342,13 @@ function linkedMaterials(menu,event,localRows,manualTarget){
   return {name,role,need,stock,unit,price:null,orderUnit:'',amount:null,shortage:null,order:null,unitMismatch:unitMismatch||orderUnitMismatch};
  });
 }
+function seasonalOrderProgress(row,record){
+ const ordered=quantity(record?.ordered),received=quantity(record?.received);
+ const valid=!!record&&record.unit===row.unit&&ordered!==null&&received!==null&&received<=ordered;
+ const pending=valid?ordered-received:null;
+ const additional=valid&&received===0&&row.shortage!=null&&row.lot>0?Math.ceil(Math.max(0,row.shortage-pending)/row.lot)*row.lot:null;
+ return {valid,ordered,received,pending,additional};
+}
 function materialCard(parent,row){
  const card=add(parent,'article');add(card,'h5',row.name);if(row.basisText)add(card,'small',row.basisText);
  const d=add(card,'dl');const fmt=v=>v==null?'未確認':v.toLocaleString('ja-JP')+(row.unit?' '+row.unit:'');
@@ -432,14 +439,15 @@ function renderVenueMenus(section,group,groupIndex,year){
  const auto=seasonalSchedule(rec.selected?.start,rule);
  const scheduleKey=JSON.stringify([rec.venue,rec.selected?.key??'',menuKey(rec.menu),itemKey(rec.menu,row.name),row.supplier||'']);
  const special=group.seasonSchedule?.[scheduleKey]||{};
+ const orderRecord=group.orderProgress?.[scheduleKey];const progress=seasonalOrderProgress(row,orderRecord);
  const due=special.due||manual?.due||auto?.order||'',delivery=special.delivery||manual?.delivery||auto?.delivery||'';
- const status=special.status||manual?.status||'未確認';
+ const status=progress.valid&&progress.ordered>0?(progress.received===progress.ordered?'入荷済':progress.received>0?'一部入荷':'発注済'):(special.status||manual?.status||'未確認');
  const completed=['発注済','一部入荷','入荷済'].includes(status);
  const diff=due?(Date.parse(due+'T00:00:00Z')-Date.parse(today+'T00:00:00Z'))/86400000:null;
  let warning=!due||!delivery?'日程未設定':!(special.due||manual?.due)||!(special.delivery||manual?.delivery)?'通常条件の仮日程・年末年始の営業確認': '登録日程';
  if(!completed&&diff!==null&&diff<=3)warning=(diff<0?'期限超過':diff===0?'本日期限':'期限まで'+diff+'日')+'／'+warning;
  if(completed&&delivery&&delivery<today&&status!=='入荷済')warning='納品状況要確認／'+warning;
- scheduleRows.push({rec,row,due,delivery,status,warning,manual,auto,completed,scheduleKey,special});
+ scheduleRows.push({rec,row,due,delivery,status,warning,manual,auto,completed,scheduleKey,special,progress,orderRecord});
  }
  scheduleRows.sort((a,b)=>(a.due||'9999').localeCompare(b.due||'9999'));
  calendarSources.set(groupIndex,scheduleRows);refreshCalendarOverlay();
@@ -452,13 +460,29 @@ function renderVenueMenus(section,group,groupIndex,year){
  for(const [name,rows] of by){const panel=add(scBody,'details');panel.className='batchPreview';panel.dataset.supplier=name;panel.open=openSuppliers.has(name);add(panel,'summary',name+' ／ '+rows.length+'件');
  const bulk=add(panel,'div');add(bulk,'p','年末年始専用の日程一括設定（表示中の材料のみ）');const bd=add(add(bulk,'label','発注期限 '),'input');bd.type='date';bd.setAttribute('aria-label','発注期限');const bl=add(add(bulk,'label','納品予定日 '),'input');bl.type='date';bl.setAttribute('aria-label','納品予定日');add(bulk,'button','日程を一括保存').onclick=()=>{if(name==='仕入先未設定'||!bd.value||!bl.value||bd.value>bl.value||rows.some(z=>!z.rec.selected||bl.value>z.rec.selected.start)){alert('仕入先・イベント・日程を確認してください。');return}if(confirm(name+'の表示中 '+rows.length+'件に特別日程を設定しますか？'))persist(rows.map(z=>[z.scheduleKey,{due:bd.value,delivery:bl.value}]))};
  for(const z of rows){const card=add(panel,'div');card.className='batchPreview';add(card,'strong',z.row.name+' ／ '+z.rec.venue+'・'+z.rec.menu);add(card,'p','発注数量（会場別参考）：'+(z.row.order==null?'未確定':z.row.order+' '+z.row.unit)+' ／ 金額：'+(z.row.amount==null?'未算出':yen(z.row.amount)));add(card,'p','発注期限：'+(z.due||'未設定')+(!z.special.due&&!z.manual?.due&&z.auto?.time?' '+z.auto.time:'')+' ／ 納品：'+(z.delivery||'未設定'));add(card,'p','手配状況：'+z.status);add(card,'p',z.warning).style.color='#9a5700';
+ const p=z.progress,u=z.row.unit;
+ const fmt=v=>v==null?'未確認':v+' '+u;
+ add(card,'p','実発注累計：'+fmt(p.valid?p.ordered:null)+' ／ 納品累計：'+fmt(p.valid?p.received:null));
+ add(card,'p','納品待ち：'+fmt(p.pending)+' ／ 追加発注参考：'+fmt(p.additional));
+ if(p.valid&&p.received>0)add(card,'p','納品後は在庫への反映確認が必要なため、追加発注計算を保留します。');
+ const pe=add(card,'details');add(pe,'summary','実発注・納品数量を記録（試験）');
+ add(pe,'p','実際に注文した累計と、実際に受け取った累計を使用単位（'+(u||'未設定')+'）で入力します。ケース数ではありません。既存の発注実績とは別の試験記録です。');
+ const oi=add(add(pe,'label','実発注累計 '+u+' '),'input');oi.type='number';oi.min='0';oi.step='any';oi.value=p.valid?p.ordered:'';
+ const ri=add(add(pe,'label','納品累計 '+u+' '),'input');ri.type='number';ri.min='0';ri.step='any';ri.value=p.valid?p.received:'0';
+ add(pe,'button','数量を保存').onclick=()=>{
+ const o=quantity(oi.value),rr=quantity(ri.value);
+ if(!z.rec.selected||!z.row.stockRef||!z.row.supplier||!u||o===null||rr===null||rr>o||!oi.validity.valid||!ri.validity.valid||(['杯','袋','本','個','枚','玉','箱'].includes(u)&&(!Number.isInteger(o)||!Number.isInteger(rr)))){alert('イベント・材料の紐付けと数量を確認してください。納品累計は発注累計以下です。');return}
+ if(!confirm('実発注 '+o+u+'／納品 '+rr+u+' を試験台帳に記録しますか？ 注文送信・在庫更新は行いません。'))return;
+ const old=group.orderProgress;group.orderProgress={...old,[z.scheduleKey]:{unit:u,ordered:o,received:rr,updatedAt:new Date().toISOString()}};
+ if(!save()){group.orderProgress=old;alert('保存失敗。変更を取り消しました。');return}updateOverview();
+ };
  const edit=add(card,'details');add(edit,'summary','特別日程・手配状況を編集');const d=add(add(edit,'label','発注期限 '),'input');d.type='date';d.value=z.special.due||z.manual?.due||'';d.setAttribute('aria-label','発注期限');const l=add(add(edit,'label','納品予定日 '),'input');l.type='date';l.value=z.special.delivery||z.manual?.delivery||'';l.setAttribute('aria-label','納品日');const st=add(edit,'select');['未確認',...statuses].forEach(v=>add(st,'option',v));st.value=z.status;
  add(edit,'button','保存').onclick=()=>{if(!z.rec.selected||d.value&&l.value&&d.value>l.value||l.value&&l.value>z.rec.selected.start){alert('イベントと日程を確認してください');return}if(['発注済','一部入荷','入荷済'].includes(st.value)&&!confirm('実際の手配状況を記録しますか？ 注文送信や在庫更新は行いません。'))return;persist([[z.scheduleKey,{due:d.value,delivery:l.value,status:st.value}]])};
  }}
  }
  filter.onchange=()=>{scheduleFilter=filter.value;drawSchedule()};drawSchedule();
  const suppliers=add(summaryPanel,'details');add(suppliers,'summary','仕入先別の発注試算・手配状況');const names=[...new Set([...supplierRows.map(r=>r.supplier),...group.rows.map(r=>r.supplier||'仕入先未設定')])];names.forEach(name=>{add(suppliers,'h4',name||'仕入先未設定');const calc=supplierRows.filter(r=>r.supplier===name);add(suppliers,'p',calc.length?'一括試算 '+yen(calc.reduce((n,r)=>n+r.amount,0)):'一括試算 未確定');calc.forEach(r=>add(suppliers,'p',r.name+'：'+r.order+' '+r.unit+' ／ '+yen(r.amount)));group.rows.filter(r=>(r.supplier||'仕入先未設定')===name).forEach(r=>{const d=add(suppliers,'div');d.className='batchPreview';add(d,'strong',r.venue+' / '+r.item);add(d,'p','発注・予約期限：'+(r.due||'未設定')+' ／ 納品・引取：'+(r.delivery||'未設定'));add(d,'p','手配状況：'+r.status+' ／ 実発注数：'+(r.ordered||'未入力')+' '+r.unit);});});add(suppliers,'p','日付・手配状況は下の「発注・実績の入力」で編集できます。自動算出とは別の記録です。');
- add(summaryPanel,'p','試験値です。発注済み数量・期間外イベントの引当・次期間への持越しは未控除。本番発注には使用しないでください。');
+ add(summaryPanel,'p','試験値です。実発注・納品記録の追加発注参考は会場別のみ。一括試算・予算への控除、他会場引当、在庫更新、お金管理連動は未対応。本番発注には使用しないでください。');
  }
  const refresh=add(section,'button','メイン・発注センターの情報を更新');
  refresh.onclick=()=>{linkStatus.textContent='読み込み中…';refreshLinkedData();};
