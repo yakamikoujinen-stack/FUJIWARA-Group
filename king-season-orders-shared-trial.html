@@ -31,7 +31,7 @@
 <button id="restore">バックアップを読み込む</button>
 <input id="file" type="file" accept=".json,application/json" hidden>
 <p class="muted">入力はこの端末のブラウザに自動保存します。別の端末で使うときや来季に備えるときは、バックアップを書き出してください。</p>
-<p id="status" role="status"></p><h3>👑 天下一統 共通マスター v2.4</h3><button id="sharedDirect">天下一統から直接読み込む</button> <button id="sharedImport">共通マスターを読み込む</button> <input id="sharedFile" type="file" accept=".json,application/json" hidden><p id="sharedStatus" role="status"></p><p class="muted">材料名・分類・単価を参照します。予定・発注実績は変更しません。</p>
+<p id="status" role="status"></p><h3>👑 天下一統 共通マスター v2.5</h3><button id="sharedDirect">天下一統から直接読み込む</button> <button id="sharedImport">共通マスターを読み込む</button> <input id="sharedFile" type="file" accept=".json,application/json" hidden><p id="sharedStatus" role="status"></p><p class="muted">材料名・分類・単価を参照します。予定・発注実績は変更しません。</p>
 </section>
 <section><h2>12月の手配・準備カレンダー</h2><div id="calendar"></div><h3 class="january-title">1月の営業・片付け予定</h3><p>1/1〜1/3は宝塚・姫路・安志で営業。営業期間全体の作業内容は12/31の欄にあります。</p><div class="scroll" id="schedule"></div></section>
 <div id="events"></div>
@@ -504,6 +504,23 @@ function renderVenueMenus(section,group,groupIndex,year,funding){
  scheduleRows.push({rec,row,due,delivery,status,warning,manual,auto,completed,scheduleKey,special,progress,orderRecord});
  }
  scheduleRows.sort((a,b)=>(a.due||'9999').localeCompare(b.due||'9999'));
+ const dashboard=add(summaryPanel,'div');dashboard.className='batchPreview';
+ add(dashboard,'h3','社長用・会場別予算と手配状況 v2.5');
+ add(dashboard,'p','会場別金額は参考値です。共通在庫の二重差引を防ぐため、会場別金額を合算して発注しないでください。全会場一括の確定条件は従来通りです。');
+ const byVenue=new Map();
+ for(const rec of snapshots.values()){if(!byVenue.has(rec.venue))byVenue.set(rec.venue,[]);byVenue.get(rec.venue).push(rec)}
+ for(const [venue,recs] of byVenue){const c=add(dashboard,'div');c.className='batchPreview';add(c,'h4',venue);
+ for(const rec of recs){const rows=rec.materials||[];const z=scheduleRows.filter(x=>x.rec===rec);const amount=rows.reduce((a,x)=>a+(x.amount??0),0);add(c,'p',rec.menu+' ／ 売上目標 '+(rec.target==null?'未設定':yen(rec.target))+' ／ 仕入参考 '+yen(amount)+' ／ 金額保留 '+rows.filter(x=>x.amount==null).length+'件');add(c,'small','未手配 '+z.filter(x=>x.status==='未手配').length+' ／ 発注済 '+z.filter(x=>x.status==='発注済').length+' ／ 一部入荷 '+z.filter(x=>x.status==='一部入荷').length+' ／ 入荷済 '+z.filter(x=>x.status==='入荷済').length+' ／ 未確認 '+z.filter(x=>!['未手配','発注済','一部入荷','入荷済'].includes(x.status)).length);}
+ }
+ add(dashboard,'h4','全会場・共通在庫差引後の仕入予算');
+ add(dashboard,'p',fundingReady?yen(total):'未確定 ／ 安全に算出済み '+yen(total));
+ const statusCounts=['未手配','発注済','一部入荷','入荷済'];add(dashboard,'p',statusCounts.map(k=>k+' '+scheduleRows.filter(z=>z.status===k).length+'件').join(' ／ ')+' ／ 未確認 '+scheduleRows.filter(z=>!statusCounts.includes(z.status)).length+'件');
+ add(dashboard,'p','数量記録は試験台帳です。発注済み金額・未払金・納品後在庫の反映は未確認のため、残り必要資金から自動控除しません。');
+ const compare=add(dashboard,'details');add(compare,'summary','予算・実績比較（手入力済み支払のみ）');
+ const actual=group.rows.map(x=>quantity(x.paid));const paid=actual.reduce((a,x)=>a+(x??0),0);const missingPaid=actual.filter(x=>x===null).length;
+ add(compare,'p','既存手入力支払合計 '+yen(paid)+' ／ 支払未入力 '+missingPaid+'行');
+ add(compare,'p','材料費とその他経費の区分・支払完了・お金管理との照合が未確認のため、予算差額は保留します。');
+ add(compare,'p','今後はイベントID・伝票ID・費目を照合し、二重計上を防いだ上で予算対実績を比較します。');
  calendarSources.set(groupIndex,scheduleRows);refreshCalendarOverlay();
  add(schedule,'p','通常の仕入条件でイベント前日までの納品を仮計算。年末年始の休業・特別締切は仕入先へ確認してください。登録済み日付を優先し、未登録の手配状況は推測しません。数量未確定の材料も確認用に表示します。');
  const filter=add(schedule,'select');['すべて','未発注・要確認','発注済・入荷済'].forEach((v,i)=>add(filter,'option',v).value=String(i));filter.value=scheduleFilter;const scBody=add(schedule,'div');
