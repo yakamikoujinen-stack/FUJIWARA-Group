@@ -31,7 +31,7 @@
 <button id="restore">バックアップを読み込む</button>
 <input id="file" type="file" accept=".json,application/json" hidden>
 <p class="muted">入力はこの端末のブラウザに自動保存します。別の端末で使うときや来季に備えるときは、バックアップを書き出してください。</p>
-<p id="status" role="status"></p><h3>👑 天下一統 共通マスター v2.3</h3><button id="sharedDirect">天下一統から直接読み込む</button> <button id="sharedImport">共通マスターを読み込む</button> <input id="sharedFile" type="file" accept=".json,application/json" hidden><p id="sharedStatus" role="status"></p><p class="muted">材料名・分類・単価を参照します。予定・発注実績は変更しません。</p>
+<p id="status" role="status"></p><h3>👑 天下一統 共通マスター v2.4</h3><button id="sharedDirect">天下一統から直接読み込む</button> <button id="sharedImport">共通マスターを読み込む</button> <input id="sharedFile" type="file" accept=".json,application/json" hidden><p id="sharedStatus" role="status"></p><p class="muted">材料名・分類・単価を参照します。予定・発注実績は変更しません。</p>
 </section>
 <section><h2>12月の手配・準備カレンダー</h2><div id="calendar"></div><h3 class="january-title">1月の営業・片付け予定</h3><p>1/1〜1/3は宝塚・姫路・安志で営業。営業期間全体の作業内容は12/31の欄にあります。</p><div class="scroll" id="schedule"></div></section>
 <div id="events"></div>
@@ -231,7 +231,7 @@ function relatedRecord(records,event){
 const starterMain={'いか焼き':['姿','ゲソ'],'10円パン':['ミックス粉','三温糖','たまご'],'肉巻きおにぎり':['肉巻き']};
 const sharedKey='fujiwara.king.season.sharedMaster.v1';
 let shared=null,sharedLive=false;
-function loadLiveMaster(){try{const raw=localStorage.getItem('fujiwara_material_master_v80');if(!raw)return false;const d=JSON.parse(raw);const payload={schema:'fujiwara.shared-material-master.v1',recipes:d.recipes,prices:d.prices,source:'fujiwara_material_master_v80'};if(!validShared(payload))return false;shared=payload;sharedLive=true;return true}catch(e){return false}}
+function loadLiveMaster(){try{const raw=localStorage.getItem('fujiwara_material_master_v80');if(!raw)return false;const d=JSON.parse(raw);const payload={schema:'fujiwara.shared-material-master.v1',recipes:d.recipes,prices:d.prices,ikaMix113:d.ikaMix113,source:'fujiwara_material_master_v80'};if(!validShared(payload))return false;shared=payload;sharedLive=true;return true}catch(e){return false}}
 function validShared(d){return d&&d.schema==='fujiwara.shared-material-master.v1'&&Array.isArray(d.recipes)&&d.recipes.every(r=>r&&typeof r.name==='string'&&Array.isArray(r.rows)&&r.rows.every(x=>x&&typeof x.name==='string'&&['主力','サブ'].includes(x.kind)))&&Array.isArray(d.prices)&&d.prices.every(p=>p&&typeof p.id==='string'&&typeof p.name==='string');}
 try{const d=JSON.parse(localStorage.getItem(sharedKey)||'null');if(validShared(d))shared=d}catch{}
 loadLiveMaster();
@@ -251,6 +251,11 @@ function linkedTarget(menu,event){
  const matches=Object.entries(plan?.items??{}).filter(([name])=>menuKey(name)===menuKey(menu));
  return matches.length===1?quantity(matches[0][1]):null;
 }
+function ikaSeason116(target,c){
+ if(target===null||!c||!Array.isArray(c.prices)||!Array.isArray(c.ratios)||c.prices.length!==3||c.ratios.length!==3||c.prices.some(v=>!Number.isFinite(v)||v<=0)||c.ratios.some(v=>!Number.isFinite(v)||v<0)||Math.abs(c.ratios.reduce((a,b)=>a+b,0)-100)>1e-8||!Number.isInteger(c.yield)||c.yield<=0)return null;
+ const q=c.prices.map((v,i)=>Math.ceil(target*c.ratios[i]/100/v-1e-10));
+ return {'姿':q[0]+Math.ceil(q[1]/2),'ゲソ':Math.ceil(q[2]/c.yield),'平竹串':q[0]+q[1],'下足竹串':q[2]};
+}
 function linkedMaterials(menu,event,localRows,manualTarget){
  const sources=linkedData??{};
  const categoryMatch=name=>menuKey(name)===menuKey(menu);
@@ -269,6 +274,7 @@ function linkedMaterials(menu,event,localRows,manualTarget){
  const defaults=starterMain[menuKey(menu)]??[];
  const recipes=(shared?.recipes??[]).filter(r=>menuKey(r.name)===menuKey(menu));
  const sharedRows=recipes.length===1?recipes[0].rows:[];
+ const mix=menuKey(menu)==='いか焼き'?ikaSeason116(target,shared?.ikaMix113):null;
  const names=new Map();
  const register=name=>{const key=itemKey(menu,name);if(key&&!names.has(key))names.set(key,String(name));};
  sharedRows.forEach(row=>register(row.name));
@@ -328,7 +334,14 @@ function linkedMaterials(menu,event,localRows,manualTarget){
    const basis=useOwn?ownBase:fallbackOk?positive(fallbackRule.salesBase):null;
    const qty=useOwn?ownQty:fallbackOk?positive(fallbackRule.useQty):null;
    const rawNeed=target!==null&&basis&&qty?target/basis*qty:null;
-   const n=sr.planMode==='minimum'?quantity(sr.minStock):rawNeed===null?null:['杯','袋','本','個','枚','玉','箱'].includes(u)?Math.ceil(rawNeed):Math.ceil(rawNeed*100)/100;
+   let n=sr.planMode==='minimum'?quantity(sr.minStock):rawNeed===null?null:['杯','袋','本','個','枚','玉','箱'].includes(u)?Math.ceil(rawNeed):Math.ceil(rawNeed*100)/100;
+   let mixLabel='';const mk=itemKey(menu,name);
+   if(mix&&Object.prototype.hasOwnProperty.call(mix,mk)){
+    const expected={'姿':'杯','ゲソ':'袋','平竹串':'本','下足竹串':'本'}[mk];
+    if(u===expected){n=mix[mk];mixLabel='販売価格・売上比率連動'}
+    else if(mk==='下足竹串'&&u==='箱'){const cfg=shared.ikaMix113;const ok=Number.isInteger(cfg.box)&&cfg.box>0;n=ok&&cfg.boxConfirmed===true?mix[mk]/cfg.box:null;mixLabel='必要 '+mix[mk]+'本 ／ '+(ok?cfg.box+'本/箱':'箱入数未設定')+(cfg.boxConfirmed===true?'（箱換算）':'（仮・発注保留）')}
+    else{n=null;mixLabel='販売比率連動・使用単位要確認'}
+   }
    const usable=stocks.length===1&&u&&nameKey(stocks[0].unit)===nameKey(u)&&quantity(stocks[0].stock)!==null&&quantity(stocks[0].hakobi??0)!==null?Math.max(0,Number(stocks[0].stock)-Number(stocks[0].hakobi??0)):null;
    const p=sp&&String(sp.supplier||'')===String(sr.supplier||'')&&sr.supplier&&u&&nameKey(sp.unit)===nameKey(u)&&positive(sp.pack)?quantity(sp.price):null;
    const shortage=n!==null&&usable!==null?Math.max(0,n-usable):null;
@@ -337,7 +350,7 @@ function linkedMaterials(menu,event,localRows,manualTarget){
    const cost=order!==null&&purchasePack&&lot%purchasePack===0?order/purchasePack*p:null;
    const referencePrice=sp&&sr.supplier&&String(sp.supplier||'')===String(sr.supplier)?quantity(sp.price):null;
    const priceText=p!==null?yen(p)+' / '+sp.pack+' '+u:referencePrice!==null?yen(referencePrice)+'（購入単位要確認）':'未登録・要確認';
-   return {name,role,need:n,stock:usable,unit:u,price:p,priceText,orderUnit:p!==null?sp.pack+' '+u:'',amount:cost,shortage,order,lot,purchasePack,priceId:sr.priceId||'',supplier:sr.supplier||'',orderDay:sr.orderDay||'',arrivalDay:sr.arrivalDay||'',minimum:sr.planMode==='minimum',stockRef:stocks.length===1?stocks[0]:null,unitMismatch:usable===null,basisText:sr.planMode==='minimum'?'最低確保数':useOwn?'天下一統の基準':fallbackOk?'既存発注センターの基準':'基準未設定'};
+   return {name,role,need:n,stock:usable,unit:u,price:p,priceText,orderUnit:p!==null?sp.pack+' '+u:'',amount:cost,shortage,order,lot,purchasePack,priceId:sr.priceId||'',supplier:sr.supplier||'',orderDay:sr.orderDay||'',arrivalDay:sr.arrivalDay||'',minimum:sr.planMode==='minimum',stockRef:stocks.length===1?stocks[0]:null,unitMismatch:usable===null,basisText:mixLabel||(sr.planMode==='minimum'?'最低確保数':useOwn?'天下一統の基準':fallbackOk?'既存発注センターの基準':'基準未設定')};
   }
   return {name,role,need,stock,unit,price:null,orderUnit:'',amount:null,shortage:null,order:null,unitMismatch:unitMismatch||orderUnitMismatch};
  });
