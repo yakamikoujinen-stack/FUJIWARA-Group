@@ -32,7 +32,7 @@
 <button id="restore">バックアップを読み込む</button>
 <input id="file" type="file" accept=".json,application/json" hidden>
 <p class="muted">入力はこの端末のブラウザに自動保存します。別の端末で使うときや来季に備えるときは、バックアップを書き出してください。</p>
-<p id="status" role="status"></p><h3>👑 天下一統 共通マスター v2.10</h3><button id="sharedDirect">天下一統から直接読み込む</button> <button id="sharedImport">共通マスターを読み込む</button> <input id="sharedFile" type="file" accept=".json,application/json" hidden><p id="sharedStatus" role="status"></p><p class="muted">材料名・分類・単価を参照します。予定・発注実績は変更しません。</p>
+<p id="status" role="status"></p><h3>👑 天下一統 共通マスター v2.11</h3><button id="sharedDirect">天下一統から直接読み込む</button> <button id="sharedImport">共通マスターを読み込む</button> <input id="sharedFile" type="file" accept=".json,application/json" hidden><p id="sharedStatus" role="status"></p><p class="muted">材料名・分類・単価を参照します。予定・発注実績は変更しません。</p>
 </section>
 <section data-jump="calendar"><h2>12月の手配・準備カレンダー</h2><div id="calendar"></div><h3 class="january-title">1月の営業・片付け予定</h3><p>1/1〜1/3は宝塚・姫路・安志で営業。営業期間全体の作業内容は12/31の欄にあります。</p><div class="scroll" id="schedule"></div></section>
 <div id="events"></div>
@@ -402,7 +402,7 @@ function moneyReference28(group,groupIndex,year){
 }
 function renderActual27(section,group,groupIndex,year){
  const panel=add(section,'div');panel.className='batchPreview';panel.dataset.jump='compare';
- add(panel,'h3','予算・実績・改善記録 v2.10（試験）');
+ add(panel,'h3','予算・実績・改善記録 v2.11（試験）');
  add(panel,'p','メイン経由の伝票を確認して実績欄へ転記できる試験記録です。既存の支払入力は加算しません。実際の支出を費目別に集計し、確認済みの合計だけを入力してください。');
  const cats=['材料費','場所代','労務費','燃料・交通費','設備・備品','その他'];
  const money=add(panel,'div');money.className='batchPreview';const out=add(panel,'div'),form=add(panel,'details');add(form,'summary','実績・超過理由・改善策を入力');
@@ -506,7 +506,7 @@ function renderVenueMenus(section,group,groupIndex,year,funding){
   funding?.update(fundingReady?total:null,total,held+unmatched+(expected-readyMenus));
   add(summaryPanel,'p','一括試算：算出済み '+yen(total)+'（'+computed+'材料）／ 保留 '+held+'在庫グループ。未照合材料は別途確認。');
   if(!computed)add(summaryPanel,'p','全会場の目標・必要数量・在庫が確認できるまで一括発注を保留します。');
-  const details=add(summaryPanel,'details');add(details,'summary','未設定・要確認一覧 '+missing.length+'件');const ul=add(details,'ul');missing.forEach(x=>add(ul,'li',x));
+  const details=add(summaryPanel,'details');add(details,'summary','未設定・要確認一覧 '+missing.length+'件');{const issueRows=[...snapshots.values()].flatMap(rec=>rec.materials.map(row=>({rec,row,issues:materialIssues(row)}))).filter(x=>x.issues.length);const counts=new Map();for(const x of issueRows)for(const issue of x.issues)counts.set(issue,(counts.get(issue)||0)+1);add(details,'h4','発注準備・不足設定の整理');add(details,'p','同じ材料が複数会場にある場合も会場別に表示します。件数は材料の実数ではありません。');for(const [k,v] of counts)add(details,'p',k+'：'+v+'件');const issueFilter=add(details,'select');for(const k of ['すべて',...counts.keys()]){const o=add(issueFilter,'option',k);o.value=k}const ul=add(details,'ul');function showIssues(){ul.replaceChildren();for(const x of issueRows.filter(x=>issueFilter.value==='すべて'||x.issues.includes(issueFilter.value)))add(ul,'li',x.rec.venue+' / '+x.rec.menu+' / '+x.row.name+'：'+x.issues.join('・'));if(issueFilter.value==='すべて')for(const x of missing.filter(x=>x.includes('イベントまたは')))add(ul,'li',x)}issueFilter.onchange=showIssues;showIssues();const copy=add(details,'button','表示中の確認一覧をコピー');copy.onclick=async()=>{const str=[...ul.children].map(x=>x.textContent).join('\n');try{await navigator.clipboard.writeText(str);alert('確認一覧をコピーしました')}catch(e){alert('コピーできません。画面の一覧を選択してください')}};}
   const masterLink=add(details,'a','天下一統で材料・単価を設定する');masterLink.href='FUJIWARA_order_prep_trial_v10_2_20261205.html';masterLink.target='_blank';masterLink.rel='noopener';
  const schedule=add(summaryPanel,'details');schedule.dataset.seasonSchedule='1';schedule.open=scheduleOpen;add(schedule,'summary','発注期限・納品予定／警告一覧');
  const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
@@ -532,7 +532,7 @@ function renderVenueMenus(section,group,groupIndex,year,funding){
  }
  scheduleRows.sort((a,b)=>(a.due||'9999').localeCompare(b.due||'9999'));
  const dashboard=add(summaryPanel,'div');dashboard.className='batchPreview';
- add(dashboard,'h3','社長用・会場別予算と手配状況 v2.10');
+ add(dashboard,'h3','社長用・会場別予算と手配状況 v2.11');
  add(dashboard,'p','会場別金額は参考値です。共通在庫の二重差引を防ぐため、会場別金額を合算して発注しないでください。全会場一括の確定条件は従来通りです。');
  const byVenue=new Map();
  for(const rec of snapshots.values()){if(!byVenue.has(rec.venue))byVenue.set(rec.venue,[]);byVenue.get(rec.venue).push(rec)}
