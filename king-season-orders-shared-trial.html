@@ -32,7 +32,7 @@
 <button id="restore">バックアップを読み込む</button>
 <input id="file" type="file" accept=".json,application/json" hidden>
 <p class="muted">入力はこの端末のブラウザに自動保存します。別の端末で使うときや来季に備えるときは、バックアップを書き出してください。</p>
-<p id="status" role="status"></p><h3>👑 天下一統 共通マスター v2.8</h3><button id="sharedDirect">天下一統から直接読み込む</button> <button id="sharedImport">共通マスターを読み込む</button> <input id="sharedFile" type="file" accept=".json,application/json" hidden><p id="sharedStatus" role="status"></p><p class="muted">材料名・分類・単価を参照します。予定・発注実績は変更しません。</p>
+<p id="status" role="status"></p><h3>👑 天下一統 共通マスター v2.9</h3><button id="sharedDirect">天下一統から直接読み込む</button> <button id="sharedImport">共通マスターを読み込む</button> <input id="sharedFile" type="file" accept=".json,application/json" hidden><p id="sharedStatus" role="status"></p><p class="muted">材料名・分類・単価を参照します。予定・発注実績は変更しません。</p>
 </section>
 <section data-jump="calendar"><h2>12月の手配・準備カレンダー</h2><div id="calendar"></div><h3 class="january-title">1月の営業・片付け予定</h3><p>1/1〜1/3は宝塚・姫路・安志で営業。営業期間全体の作業内容は12/31の欄にあります。</p><div class="scroll" id="schedule"></div></section>
 <div id="events"></div>
@@ -393,22 +393,22 @@ function moneyReference28(group,groupIndex,year){
  for(const venue of venues){const saved=group.links?.[venue],suggested=options.filter(e=>nameKey(e.name).includes(nameKey(venue)));const e=options.find(e=>e.key===saved)??(saved===undefined&&suggested.length===1?suggested[0]:null);if(!e?.id){held++;continue}ids.add(e.id)}
  const found=new Map(),duplicates=new Set();
  for(const e of values(linkedData.events)){if(!ids.has(String(e.id??'')))continue;
- for(const [day,record] of Object.entries(e.sales?.days||{})){if(day<first||day>last)continue;
+ for(const [day,record] of Object.entries(e.sales?.days||{})){if(!/^\d{4}-\d{2}-\d{2}$/.test(day)||day>last)continue;
  for(const v of record.simple?.moneyVoucherImports||[]){if(!v||typeof v.id!=='string'||!v.id||!Number.isSafeInteger(v.amount)||v.amount<=0||!Object.hasOwn(cats,v.category)){held++;continue}
- const row={id:v.id,day,event:String(e.name||''),partner:String(v.partner||''),amount:v.amount,category:cats[v.category]};
+ const row={id:v.id,day,event:String(e.name||''),partner:String(v.partner||''),amount:v.amount,category:cats[v.category],pre:day<first};
  if(found.has(v.id)){duplicates.add(v.id);continue}found.set(v.id,row);
  }}}
  duplicates.forEach(id=>found.delete(id));return {ready:true,rows:[...found.values()],held:held+duplicates.size};
 }
 function renderActual27(section,group,groupIndex,year){
  const panel=add(section,'div');panel.className='batchPreview';panel.dataset.jump='compare';
- add(panel,'h3','予算・実績・改善記録 v2.8（試験）');
+ add(panel,'h3','予算・実績・改善記録 v2.9（試験）');
  add(panel,'p','お金管理との連動前の独立した試験記録です。既存の支払入力は加算しません。実際の支出を費目別に集計し、確認済みの合計だけを入力してください。');
  const cats=['材料費','場所代','労務費','燃料・交通費','設備・備品','その他'];
  const money=add(panel,'div');money.className='batchPreview';const out=add(panel,'div'),form=add(panel,'details');add(form,'summary','実績・超過理由・改善策を入力');
  const fields=cats.map(name=>{const c=add(form,'div');c.className='batchPreview';add(c,'strong',name);const amount=add(add(c,'label','実績額（円） '),'input');amount.type='number';amount.min='0';amount.step='1';amount.value=group.actualReview27?.[name]?.amount??'';const reason=add(c,'textarea');reason.placeholder='差額の原因（追加購入・廃棄など）';reason.value=group.actualReview27?.[name]?.reason??'';const action=add(c,'textarea');action.placeholder='次回の改善策';action.value=group.actualReview27?.[name]?.action??'';return {name,amount,reason,action};});
  let material=null;
- function draw(){money.replaceChildren();add(money,'h4','お金管理・メイン経由の伝票参照');const ref=moneyReference28(group,groupIndex,year);add(money,'p',ref.ready?'照合済み '+ref.rows.length+'伝票 ／ 保留 '+ref.held+'件':'イベント情報取得待ち');add(money,'p','メインに取込済みの伝票だけをイベントID・開催日で照合します。未取込の伝票、開催日前の経費、支払済みかどうかは確認できません。手入力実績に加算しません。');const sums=new Map();for(const v of ref.rows)sums.set(v.category,(sums.get(v.category)||0)+v.amount);for(const [k,v] of sums)add(money,'p',k+'：'+yen(v));add(money,'strong','伝票参考合計 '+(ref.ready?yen(ref.rows.reduce((a,v)=>a+v.amount,0)):'取得待ち'));const list=add(money,'details');add(list,'summary','伝票明細');for(const v of ref.rows)add(list,'p',v.day+' ／ '+v.event+' ／ '+v.partner+' ／ '+v.category+' ／ '+yen(v.amount));const refresh=add(money,'button','伝票情報を更新');refresh.onclick=()=>refreshLinkedData();const link=add(money,'a',' お金管理を開く');link.href='https://fujiwara-money-device-trial.yakami-koujinen.chatgpt.site/';link.target='_blank';link.rel='noopener';out.replaceChildren();const body=table(out,['費目','予算','実績','差額（実績−予算）']);let p=0,a=0,ready=true;for(const name of cats){const b=name==='材料費'?material:quantity(group.fundingPlan?.[name]?.amount);const v=quantity(group.actualReview27?.[name]?.amount);const tr=add(body,'tr');[name,b===null?'未確定':yen(b),v===null?'未入力':yen(v),b===null||v===null?'保留':(v>b?'+':'')+yen(v-b)].forEach(x=>add(tr,'td',x));if(b===null||v===null)ready=false;p+=b??0;a+=v??0;}add(out,'p','入力済み実績合計：'+yen(a));add(out,'h4','総予算との差額：'+(ready?(a>p?'+':'')+yen(a-p):'未確定'));add(out,'p','プラスは予算超過。空欄は未確認、支出なしは0円。実績入力は必要資金から自動控除しません。');}
+ function draw(){money.replaceChildren();add(money,'h4','お金管理・メイン経由の伝票参照');const ref=moneyReference28(group,groupIndex,year);add(money,'p',ref.ready?'照合済み '+ref.rows.length+'伝票 ／ 保留 '+ref.held+'件':'イベント情報取得待ち');add(money,'p','メインに取込済みの伝票だけをイベントID・開催日で照合します。開催前の日付も同じイベントIDに登録された伝票なら参照します。未取込伝票・実際の支払状態は確認できません。手入力実績に加算しません。');const sums=new Map();for(const v of ref.rows)sums.set(v.category,(sums.get(v.category)||0)+v.amount);for(const [k,v] of sums)add(money,'p',k+'：'+yen(v));add(money,'strong','伝票参考合計 '+(ref.ready?yen(ref.rows.reduce((a,v)=>a+v.amount,0)):'取得待ち'));const list=add(money,'details');add(list,'summary','伝票明細');for(const v of ref.rows)add(list,'p',v.day+(v.pre?'（開催前）':'')+' ／ '+v.event+' ／ '+v.partner+' ／ '+v.category+' ／ '+yen(v.amount));const refresh=add(money,'button','伝票情報を更新');refresh.onclick=()=>refreshLinkedData();const link=add(money,'a',' お金管理を開く');link.href='https://fujiwara-money-device-trial.yakami-koujinen.chatgpt.site/';link.target='_blank';link.rel='noopener';out.replaceChildren();const body=table(out,['費目','予算','実績','差額（実績−予算）']);let p=0,a=0,ready=true;for(const name of cats){const b=name==='材料費'?material:quantity(group.fundingPlan?.[name]?.amount);const v=quantity(group.actualReview27?.[name]?.amount);const tr=add(body,'tr');[name,b===null?'未確定':yen(b),v===null?'未入力':yen(v),b===null||v===null?'保留':(v>b?'+':'')+yen(v-b)].forEach(x=>add(tr,'td',x));if(b===null||v===null)ready=false;p+=b??0;a+=v??0;}add(out,'p','入力済み実績合計：'+yen(a));add(out,'h4','総予算との差額：'+(ready?(a>p?'+':'')+yen(a-p):'未確定'));add(out,'p','プラスは予算超過。空欄は未確認、支出なしは0円。実績入力は必要資金から自動控除しません。');}
  add(form,'button','実績・改善策を保存').onclick=()=>{if(fields.some(f=>!f.amount.validity.valid||f.amount.value!==''&&(!/^\\d+$/.test(f.amount.value)||!Number.isSafeInteger(Number(f.amount.value))))){alert('金額を確認してください');return}const old=group.actualReview27;group.actualReview27=Object.fromEntries(fields.map(f=>[f.name,{amount:f.amount.value,reason:f.reason.value,action:f.action.value}]));if(!save()){group.actualReview27=old;alert('保存失敗');return}draw();};draw();return {update(v){material=v;draw()},draw};
 }
 function renderFundingPanel(section,group,groupIndex,year,review){
@@ -423,11 +423,11 @@ function renderFundingPanel(section,group,groupIndex,year,review){
  for(const name of categories){const card=add(form,'div');card.className='batchPreview';add(card,'strong',name);
  const amount=add(add(card,'label','予定額（円） '),'input');amount.type='number';amount.min='0';amount.step='1';amount.value=funding[name]?.amount??'';
  const date=add(add(card,'label','支払予定日 '),'input');date.type='date';date.value=funding[name]?.date??'';entries.push({name,amount,date});}
- const paymentDate=add(add(form,'label','材料費の支払予定日（全体の仮設定） '),'input');paymentDate.type='date';paymentDate.value=group.materialPaymentDate||'';
+ const paidForm=add(panel,'details');add(paidForm,'summary','支払済み金額を確認・登録');add(paidForm,'p','今回の予算に含まれる支払済み額のみ。伝票参考額とは別管理。確保済み資金は現在残っている資金を入力してください。');const paid=add(add(paidForm,'label','確認済み支払合計（円） '),'input');paid.type='number';paid.min='0';paid.step='1';paid.value=group.confirmedPaid29??'';add(paidForm,'button','支払済み額を保存').onclick=()=>{if(!paid.validity.valid||paid.value!==''&&!Number.isSafeInteger(Number(paid.value))){alert('金額を確認してください');return}const old=group.confirmedPaid29;group.confirmedPaid29=paid.value;if(!save()){group.confirmedPaid29=old;alert('保存失敗');return}draw()};const paymentDate=add(add(form,'label','材料費の支払予定日（全体の仮設定） '),'input');paymentDate.type='date';paymentDate.value=group.materialPaymentDate||'';
  function draw(){
  result.replaceChildren();const saved=group.fundingPlan||{};const vals=categories.map(name=>quantity(saved[name]?.amount));const other=vals.reduce((a,b)=>a+(b??0),0);const unknown=vals.filter(v=>v===null).length;
  const budget=quantity(group.budget);const total=materialTotal===null||unknown?null:materialTotal+other;
- add(result,'h4','総予定支出：'+(total===null?'未確定':yen(total)));
+ add(result,'h4','総予定支出：'+(total===null?'未確定':yen(total)));const paidValue=quantity(group.confirmedPaid29);const remaining=total===null||paidValue===null||paidValue>total?null:total-paidValue;add(result,'p','確認済み支払額：'+(paidValue===null?'未入力':yen(paidValue)));add(result,'h4','今後必要な資金（全期間）：'+(remaining===null?'未確定':yen(remaining)));add(result,'p','今後の不足資金（全期間）：'+(remaining===null||budget===null?'未確定':yen(Math.max(0,remaining-budget))));if(total!==null&&paidValue!==null&&paidValue>total)add(result,'p','支払済み額が予算を超えています。予算と支払対象を確認してください。');
  add(result,'p','材料費（一括算出済み分）：'+yen(materialPartial)+' ／ '+(materialPending===null?'取得待ち':'保留 '+materialPending+'件'));
  add(result,'p','材料以外の入力済み予算：'+yen(other)+' ／ 未設定 '+unknown+'費目');
  add(result,'p','確保済み資金：'+(budget===null?'未入力':yen(budget)));
@@ -437,11 +437,11 @@ function renderFundingPanel(section,group,groupIndex,year,review){
  const before=[...dated].filter(([date])=>date<=cutoff).reduce((n,[,amount])=>n+amount,0);
  const beforeReady=total!==null&&undated===0;
  add(result,'h4','開始日（'+cutoff+'）までの必要資金：'+(beforeReady?yen(before):'未確定'));
- add(result,'p','開始日までの不足資金：'+(beforeReady&&budget!==null?yen(Math.max(0,before-budget)):'未確定'));
+ add(result,'p','開始日までの不足資金：'+(beforeReady&&budget!==null&&paidValue===0?yen(Math.max(0,before-budget)):'未確定（支払済み額の日別配分が必要）'));
  add(result,'p','日付確定済みの支払予定額（材料費は一括確定後のみ含む）：'+yen(before)+' ／ 支払日未設定額：'+yen(undated));
  const daily=add(result,'details');add(daily,'summary','支払予定日別一覧');[...dated].sort((a,b)=>a[0].localeCompare(b[0])).forEach(([date,amount])=>add(daily,'p',date+'：'+yen(amount)+(date<=cutoff?'（開始日まで）':'（開始後）')));
  if(!dated.size)add(daily,'p','支払日を登録してください。');
- add(result,'p','実際の支払・レシート・お金管理とは未連動。支払済み額の控除はまだ行いません。');
+ add(result,'p','伝票は参考表示のみ。確認済み支払額は全期間の残額にのみ反映し、日別予定からは控除しません。');
  }
  add(form,'button','予算・支払予定を保存').onclick=()=>{const inputs=[funds,...entries.map(e=>e.amount)];if(inputs.some(i=>!i.validity.valid||i.value!==''&&(!/^\d+$/.test(i.value)||!Number.isSafeInteger(Number(i.value))))){alert('金額は0以上の整数で入力してください');return}
  const old={budget:group.budget,fundingPlan:group.fundingPlan,materialPaymentDate:group.materialPaymentDate};
@@ -532,7 +532,7 @@ function renderVenueMenus(section,group,groupIndex,year,funding){
  }
  scheduleRows.sort((a,b)=>(a.due||'9999').localeCompare(b.due||'9999'));
  const dashboard=add(summaryPanel,'div');dashboard.className='batchPreview';
- add(dashboard,'h3','社長用・会場別予算と手配状況 v2.8');
+ add(dashboard,'h3','社長用・会場別予算と手配状況 v2.9');
  add(dashboard,'p','会場別金額は参考値です。共通在庫の二重差引を防ぐため、会場別金額を合算して発注しないでください。全会場一括の確定条件は従来通りです。');
  const byVenue=new Map();
  for(const rec of snapshots.values()){if(!byVenue.has(rec.venue))byVenue.set(rec.venue,[]);byVenue.get(rec.venue).push(rec)}
